@@ -314,22 +314,23 @@ In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSound
 
 ## Screens and looks
 
-T4 `screens` owns `lib/ui/` and `lib/theme/`. The app is one screen, `HomeScreen` (`lib/ui/home_screen.dart`), top to bottom: `HomeHeader` (emoji, title, streak, daily ring, ⋮ menu; `header.dart`), `ListSwitcher`, `TaskListView` (open tasks, an empty state, "Completed (n)"), `QuickAddBar`; the snackbar floats above the bar. Sheets: task details (`task_details_sheet.dart`), the list editor and the Lists sheet (`list_editor_sheet.dart`).
+T4 `screens` owns `lib/ui/` and `lib/theme/`. The app is one screen, `HomeScreen` (`lib/ui/home_screen.dart`), top to bottom: `HomeHeader` (the list's bubble in the daily ring, title, streak, ⋮ menu; `header.dart`), `ListSwitcher` (emoji bubbles, Today first, no names: the header says it), `TaskListView` (task cards, an empty state, "Completed (n)"), `QuickAddBar`; the snackbar floats above the bar. Sheets: task details (`task_details_sheet.dart`), the list editor and the Lists sheet (`list_editor_sheet.dart`).
 
-Every visual choice comes from the look (`TadaLook`, `lib/theme/tada_look.dart`), so a new look is mostly new tokens:
+The app wears look B, Pop (`popLook` in `lib/theme/looks.dart`; `lookProvider` returns it). Every visual choice comes from the look (`TadaLook`, `lib/theme/tada_look.dart`), so a look is mostly tokens:
 
 | Token class | Holds |
 | --- | --- |
-| `TadaColors` | light and dark: bg, surface, ink 1-3, line, chip, checkIdle, danger, accent |
-| `ListPaint` | one per `ListColor`: base, deep and light text shades, onBase (the check mark) |
-| `TadaType` | display, body and label families; text roles from listTitle to input |
-| `TadaShape` | rows, check, chips, quick-add bar, sheet and snackbar radii, ring, phone width |
-| `TadaMotion` | hold 900 ms (calm 600), exit 300 ms, snackbar 4 s |
+| `TadaColors` | light and dark: page, surface, ink 1-3, danger, accent; page, chip, shadow tints |
+| `ListPaint` | one per `ListColor` (B's candy: base, deep, light), plus `todayPaint` (Lemon) |
+| `TadaType` | Fredoka (display) and Nunito (body), variable weights; roles listTitle to snack |
+| `TadaShape` | cards, check, chips, bubbles, ring, quick-add bar, sheet and snackbar radii |
+| `TadaMotion` | hold 1000 ms (calm 600), then away (0.92, 24 px down, 260 ms) and close (300 ms) |
 
-Variants a look picks: `SwitcherStyle` (tabs, bubbles, cartridges), `ChipStyle` (soft, emoji, caps), `HeaderStyle` (title, bubble, hud), `RowStyle` (flat, card), and the flags `pageFollowsList`, `ringSegmented`, `ringShowsCount`, `raisedBar`.
+Variants a look picks: `SwitcherStyle` (tabs, bubbles, cartridges), `ChipStyle` (soft, emoji, caps), `HeaderStyle` (title, bubble, hud), `RowStyle` (flat, card), `QuickAddStyle`, `TodayListMarker`, and flags (`compactDone`, `checkIdleUsesList`, `filledSnackAction`, `snackNamesTask`, `strikeTint`, `hueSweepAtCombo`, the ring's). `neutralLook` stays as a plain reference; the cartridge switcher and the HUD header (look C) aren't drawn and fall back to tabs and the title.
 
-- `lookProvider` (`lib/theme/looks.dart`) gives the look, now `neutralLook`. `buildTadaTheme` turns it into the Material theme, so stock sheets, menus and pickers follow it; widgets read tokens with `context.tada` (`tada.colors`, `tada.text`, `tada.shape`, `tada.paint(list.color)`).
-- A new look: a `const TadaLook` next to `neutralLook`, its fonts in `assets/fonts/` under `flutter: fonts:`, and `lookProvider` returning it. Not drawn yet: the `bubbles` and `cartridges` switchers and the `bubble` and `hud` headers, which fall back to tabs and the title.
-- `TaskActions` (`lib/ui/actions.dart`) does what the screens do to tasks and lists, with the celebration calls and the Undo snackbars. A ticked row is held by `heldTasksProvider` (`lib/ui/ui_state.dart`), merged back into its place by `viewTasksProvider`, and leaves for Completed after the hold.
+- `buildTadaTheme` turns the look into the Material theme, so stock sheets, menus and pickers follow it; widgets read tokens with `context.tada` (`tada.colors`, `tada.text`, `tada.shape`, `tada.paint(list.color)`, `tada.page(paint)`, `tada.chipFill(paint)`, `tada.cardShadows(paint)`).
+- Fonts: `assets/fonts/fredoka/` and `assets/fonts/nunito/`, variable TTFs from github.com/google/fonts with their OFL.txt. A variable font shows a weight only through its axis, so `TadaType` sets `fontVariations: [FontVariation('wght', w)]` from each role's `fontWeight`.
+- T5's widgets: `TadaCheck`, `StrikeText` (with the list's 70% marker line), `DailyRing` (around the header bubble, with `child`), `StreakBadge`, and `JellyCard` around every task card. In Pop the fun line is T5's sticker, so after a tick the snackbar says "Done: <task>" with Undo; at a ×5 combo the page's hue sweeps once (`FunEngine.lastMoment.step`).
+- `TaskActions` (`lib/ui/actions.dart`) does what the screens do to tasks and lists, with the celebration calls and the Undo snackbars. A ticked card is held by `heldTasksProvider` (`lib/ui/ui_state.dart`), merged back into its place by `viewTasksProvider`, and leaves for Completed after the hold.
 - Theme mode (system, light, dark) is `themeModeProvider`, saved in `shared_preferences` under `ui.themeMode`.
 - Screenshots of every state: `test/ui/shots/run.sh "$SCRATCH/shots"` builds `test/ui/shots/main.dart` (the real app on sample data, one state per `?shot=`: home, today, empty, quickadd, details, datepicker, editor, lists, completed, menu, finish), serves it on 4341 and shoots each light and dark, plus a wide window (about 2 minutes). `test/ui/flows_test.dart` covers the flows with taps.

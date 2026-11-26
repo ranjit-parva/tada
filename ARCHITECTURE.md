@@ -189,9 +189,9 @@ Playground: buttons for each celebration, colours, sound, haptics and calm, with
 flutter run -t lib/fun/playground_main.dart -d web-server --web-hostname 127.0.0.1 --web-port 4351
 flutter build web --release --no-web-resources-cdn \
   -t lib/fun/playground_main.dart -o build/playground   # then serve build/playground on 4351
-SETTLE_MS=760 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot" "$SCRATCH/jackpot.png"
+SETTLE_MS=1700 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot&slow=8" "$SCRATCH/jackpot.png"
 ```
 
-`?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one 500 ms after the first frame (`SETTLE_MS` of about 600 to 900 catches it mid-flight); `?color=iris|sky|mint|tangerine|rose|sunflower` sets the list colour.
+`?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one 500 ms after the first frame; `?slow=8` plays everything 8 times slower, so a shot catches a burst mid-flight reliably (`?demo=check&slow=8` with `SETTLE_MS=1700` is about 150 ms in); `?color=iris|sky|mint|tangerine|rose|sunflower` sets the list colour.
 
 In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSoundsProvider.overrideWithValue(SilentFunSounds())], ...)`, or replace the whole engine with `celebrationsProvider.overrideWithValue(fake)`. The real engine is safe in widget tests too (it is silent under `flutter test`); `pumpAndSettle` waits for its effects to finish.

@@ -15,7 +15,7 @@ void main() {
   group('ParticleSystem', () {
     test('a burst lives out its life and is gone', () {
       final system = ParticleSystem(random: math.Random(1));
-      expect(system.emit(const BurstSpec(), origin: Offset.zero), 34);
+      expect(system.emit(const BurstSpec(), origin: Offset.zero), 38);
       for (var i = 0; i < 60; i++) {
         system.update(1 / 60);
       }

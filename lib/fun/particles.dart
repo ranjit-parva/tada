@@ -30,11 +30,12 @@ typedef Span = (double, double);
 /// One burst's recipe: how many particles, what they look like and how they move.
 ///
 /// Units are logical pixels and seconds; angles are radians, 0 pointing right and `-pi / 2`
-/// up. The defaults are a neutral all-round confetti pop.
+/// up. The defaults are a neutral confetti pop that leans up and to the right, away from
+/// a check box at the left edge of a row.
 @immutable
 class BurstSpec {
   const BurstSpec({
-    this.count = 34,
+    this.count = 38,
     this.shapes = const {
       ParticleShape.confetti: 4,
       ParticleShape.dot: 3,
@@ -43,10 +44,10 @@ class BurstSpec {
     },
     this.emoji = const [],
     this.colors,
-    this.direction = -math.pi / 2,
-    this.spread = 2 * math.pi,
-    this.speed = (240.0, 620.0),
-    this.gravity = 900,
+    this.direction = -math.pi / 2 + 0.45,
+    this.spread = 1.7 * math.pi,
+    this.speed = (200.0, 560.0),
+    this.gravity = 780,
     this.drag = 2.6,
     this.spin = 10,
     this.life = (0.8, 1.3),
@@ -511,11 +512,30 @@ class ParticleSystem {
 /// after first use, and pictures drawn before that would stay blank.
 class EmojiCache {
   EmojiCache() {
-    PaintingBinding.instance.systemFonts.addListener(clear);
+    PaintingBinding.instance.systemFonts.addListener(_forget);
   }
 
   /// Logical size each emoji is drawn at; particles scale it down.
   static const double drawSize = 32;
+
+  static final Set<String> _primed = {};
+
+  /// Lays out [emoji] once so the web fetches its emoji font before the first burst
+  /// needs it (otherwise that burst would draw empty boxes).
+  static void prime(Iterable<String> emoji) {
+    final fresh = emoji.where(_primed.add).join();
+    if (fresh.isEmpty) return;
+    try {
+      TextPainter(
+          text: TextSpan(text: fresh),
+          textDirection: TextDirection.ltr,
+        )
+        ..layout()
+        ..dispose();
+    } catch (_) {
+      // Only a warm-up.
+    }
+  }
 
   final Map<String, ui.Image> _images = {};
 
@@ -549,7 +569,11 @@ class EmojiCache {
     }
   }
 
-  /// Drops every picture.
+  // New fonts: draw the emoji again from now on. Live particles may still be drawing the
+  // old pictures, so those are left to the garbage collector rather than disposed.
+  void _forget() => _images.clear();
+
+  /// Frees every picture; only when no particle can still draw one.
   void clear() {
     for (final image in _images.values) {
       image.dispose();
@@ -557,9 +581,9 @@ class EmojiCache {
     _images.clear();
   }
 
-  /// Drops every picture and stops listening for font changes.
+  /// Frees every picture and stops listening for font changes.
   void dispose() {
-    PaintingBinding.instance.systemFonts.removeListener(clear);
+    PaintingBinding.instance.systemFonts.removeListener(_forget);
     clear();
   }
 }

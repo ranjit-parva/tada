@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,7 +23,7 @@ import 'strike_text.dart';
 ///
 /// Query parameters: `?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one shortly
 /// after load (for `tool/shot.sh`); `?color=iris|sky|mint|tangerine|rose|sunflower` picks the
-/// list colour.
+/// list colour; `?slow=8` plays everything 8 times slower.
 void main() {
   runApp(
     ProviderScope(
@@ -127,8 +128,11 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     super.initState();
     final params = Uri.base.queryParameters;
     _color = playgroundColors[params['color']] ?? _color;
-    // Preload the sounds.
+    // Slow motion, to screenshot a burst mid-flight.
+    timeDilation = (double.tryParse(params['slow'] ?? '') ?? 1).clamp(1, 50);
+    // Preload the sounds, and the emoji font for the emoji style.
     ref.read(celebrationsProvider);
+    EmojiCache.prime(emojiStyle.check.emoji);
     final demo = params['demo'];
     if (demo != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -194,11 +198,18 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     }
   }
 
+  /// Runs [action] after the next frame, making sure there is one.
+  void _afterFrame(VoidCallback action) {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => action())
+      ..ensureVisualUpdate();
+  }
+
   void _jackpot() {
     final engine = _celebrations;
     if (engine is FunEngine) engine.jackpot.forceNext();
     if (_firstOpen < 0) _reset();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tick(_firstOpen));
+    _afterFrame(() => _tick(_firstOpen));
   }
 
   void _cleared() {
@@ -210,9 +221,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       _doneToday = _done.length - 1;
       _streak = 5;
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _tick(_done.length - 1),
-    );
+    _afterFrame(() => _tick(_done.length - 1));
   }
 
   void _undo() {
@@ -240,10 +249,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         _undo();
       case 'emoji':
         ref.read(emojiModeProvider.notifier).set(true);
-        WidgetsBinding.instance.addPostFrameCallback((_) => _tick(0));
+        _afterFrame(() => _tick(0));
       case 'calm':
         ref.read(funSettingsProvider.notifier).setCalm(true);
-        WidgetsBinding.instance.addPostFrameCallback((_) => _tick(0));
+        _afterFrame(() => _tick(0));
     }
   }
 

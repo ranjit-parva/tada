@@ -576,13 +576,15 @@ class LabelEffect extends FunEffect {
   }
 }
 
-/// The big message of a cleared list: a check badge springs in, then a title and a line.
+/// The big message of a cleared list: a card springs in with a check badge on its top
+/// edge, then a title and a line.
 class CardEffect extends FunEffect {
   CardEffect({
     required String title,
     required String subtitle,
     required this.color,
     required this.checkColor,
+    required this.surface,
     required TextStyle titleStyle,
     required TextStyle subtitleStyle,
     required this.center,
@@ -605,7 +607,13 @@ class CardEffect extends FunEffect {
          textScaler: textScaler,
        )..layout(maxWidth: maxWidth);
 
+  /// The badge's colour (the list's) and its check mark's.
   final Color color, checkColor;
+
+  /// The card's colour.
+  final Color surface;
+
+  /// The middle of the card and badge together.
   final Offset center;
 
   /// Seconds fully shown.
@@ -616,6 +624,10 @@ class CardEffect extends FunEffect {
   final TextScaler textScaler;
   final TextPainter _title, _subtitle;
   final Paint _paint = Paint()..isAntiAlias = true;
+  final Paint _mark = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
 
   static const double _badge = 72;
   static const double _in = 0.5;
@@ -629,79 +641,144 @@ class CardEffect extends FunEffect {
 
   @override
   void paint(Canvas canvas, Size size, double t) {
-    final out = ((t - _in - hold) / _out).clamp(0.0, 1.0);
-    final fadeOut = 1 - Curves.easeIn.transform(out);
     double phase(double start, double length) =>
         ((t - start) / length).clamp(0.0, 1.0);
+    final out = phase(_in + hold, _out);
+    final fade = 1 - Curves.easeIn.transform(out);
+    if (fade <= 0) return;
 
-    final badgeIn = calm
-        ? phase(0, 0.25)
-        : Curves.elasticOut.transform(phase(0, 0.7));
-    final textIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.14, 0.35));
-    final subIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.24, 0.35));
-    final lift = calm ? 0.0 : 10 * Curves.easeIn.transform(out);
+    final cardIn = calm
+        ? Curves.easeOut.transform(phase(0, 0.25))
+        : Curves.easeOutBack.transform(phase(0, 0.36));
+    final cardAlpha = Curves.easeOut.transform(phase(0, calm ? 0.25 : 0.18));
+    final badgeIn = calm ? 1.0 : Curves.elasticOut.transform(phase(0.08, 0.7));
+    final textIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.16, 0.35));
+    final subIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.26, 0.35));
 
-    final top =
-        center.dy -
-        (_badge + 18 + _title.height + 8 + _subtitle.height) / 2 -
-        lift;
-    final badgeCenter = Offset(center.dx, top + _badge / 2);
-    final r = _badge / 2 * (calm ? 1 : badgeIn);
-    final badgeAlpha = (calm ? badgeIn : 1.0) * fadeOut;
-    if (r > 0 && badgeAlpha > 0) {
+    const padX = 28.0;
+    final double width = (math.max(_title.width, _subtitle.width) + padX * 2)
+        .clamp(240.0, math.max(240.0, size.width - 32));
+    final height = _badge / 2 + 18 + _title.height + 6 + _subtitle.height + 26;
+    final top = center.dy - (height + _badge / 2) / 2 + _badge / 2;
+    final card = Rect.fromLTWH(center.dx - width / 2, top, width, height);
+
+    canvas.save();
+    final scale = calm ? 1.0 : 0.9 + 0.1 * cardIn;
+    final lift = calm ? 0.0 : 12 * Curves.easeIn.transform(out);
+    canvas
+      ..translate(center.dx, center.dy - lift)
+      ..scale(scale)
+      ..translate(-center.dx, -center.dy);
+
+    final alpha = cardAlpha * fade;
+    final rrect = RRect.fromRectAndRadius(card, const Radius.circular(28));
+    canvas.drawRRect(
+      rrect.shift(const Offset(0, 10)),
+      _paint
+        ..color = const Color(0xFF000000).withValues(alpha: 0.14 * alpha)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
+    );
+    _paint.maskFilter = null;
+    canvas.drawRRect(
+      rrect,
+      _paint..color = surface.withValues(alpha: surface.a * alpha),
+    );
+
+    final badgeCenter = Offset(center.dx, top);
+    final r = _badge / 2 * badgeIn;
+    if (r > 0.5) {
       canvas.drawCircle(
         badgeCenter.translate(0, 6),
         r,
         _paint
-          ..color = color.withValues(alpha: 0.35 * badgeAlpha)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+          ..color = color.withValues(alpha: 0.4 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
       );
       _paint.maskFilter = null;
       canvas.drawCircle(
         badgeCenter,
+        r + 5,
+        _paint..color = surface.withValues(alpha: alpha),
+      );
+      canvas.drawCircle(
+        badgeCenter,
         r,
-        _paint..color = color.withValues(alpha: badgeAlpha),
+        _paint..color = color.withValues(alpha: alpha),
       );
       final mark = Path()
         ..moveTo(badgeCenter.dx - r * 0.42, badgeCenter.dy + r * 0.02)
         ..lineTo(badgeCenter.dx - r * 0.12, badgeCenter.dy + r * 0.32)
         ..lineTo(badgeCenter.dx + r * 0.46, badgeCenter.dy - r * 0.3);
-      final draw = calm ? 1.0 : Curves.easeOutQuart.transform(phase(0.12, 0.3));
+      final draw = calm ? 1.0 : Curves.easeOutQuart.transform(phase(0.2, 0.3));
+      _mark
+        ..strokeWidth = r * 0.17
+        ..color = checkColor.withValues(alpha: alpha);
       for (final metric in mark.computeMetrics()) {
-        canvas.drawPath(
-          metric.extractPath(0, metric.length * draw),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = r * 0.17
-            ..strokeCap = StrokeCap.round
-            ..strokeJoin = StrokeJoin.round
-            ..color = checkColor.withValues(alpha: badgeAlpha),
-        );
+        canvas.drawPath(metric.extractPath(0, metric.length * draw), _mark);
       }
     }
+
     void text(TextPainter painter, double y, double appear) {
-      final alpha = appear * fadeOut;
-      if (alpha <= 0) return;
+      final a = appear * alpha;
+      if (a <= 0) return;
       final at = Offset(
         center.dx - painter.width / 2,
-        y + (calm ? 0 : 12 * (1 - appear)),
+        y + (calm ? 0 : 10 * (1 - appear)),
       );
       canvas.saveLayer(
         (at & painter.size).inflate(4),
-        Paint()..color = Color.fromRGBO(0, 0, 0, alpha),
+        Paint()..color = Color.fromRGBO(0, 0, 0, a),
       );
       painter.paint(canvas, at);
       canvas.restore();
     }
 
-    final titleY = top + _badge + 18;
+    final titleY = top + _badge / 2 + 18;
     text(_title, titleY, textIn);
-    text(_subtitle, titleY + _title.height + 8, subIn);
+    text(_subtitle, titleY + _title.height + 6, subIn);
+    canvas.restore();
   }
 
   @override
   void dispose() {
     _title.dispose();
     _subtitle.dispose();
+  }
+}
+
+/// A soft flash of colour at a point, the first beat of a burst.
+class GlowEffect extends FunEffect {
+  GlowEffect({
+    required this.center,
+    required this.color,
+    this.radius = 44,
+    this.opacity = 0.3,
+    this.duration = 0.28,
+  });
+
+  final Offset center;
+  final Color color;
+  final double radius, opacity, duration;
+
+  @override
+  bool isDone(double t) => t >= duration;
+
+  @override
+  void paint(Canvas canvas, Size size, double t) {
+    final k = (t / duration).clamp(0.0, 1.0);
+    final r = radius * (0.35 + 0.65 * Curves.easeOutCubic.transform(k));
+    final a = opacity * (1 - Curves.easeIn.transform(k));
+    if (a <= 0 || r <= 0) return;
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: a),
+            color.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    );
   }
 }

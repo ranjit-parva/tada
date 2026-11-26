@@ -14,6 +14,7 @@ import 'fun_settings.dart';
 import 'fun_sounds.dart';
 import 'fun_style.dart';
 import 'jackpot.dart';
+import 'particles.dart';
 
 /// What one completion turned out to be (for tests, the playground and the screens).
 @immutable
@@ -69,7 +70,20 @@ class FunEngine extends Celebrations {
        combo = ComboTracker(clock: clock),
        jackpot = JackpotRoller(random: random) {
     this.sounds.preload();
+    _prime(_style());
   }
+
+  /// Warms up the emoji font for any emoji the style's bursts use.
+  static void _prime(CelebrationStyle style) => EmojiCache.prime([
+    for (final burst in [
+      style.check,
+      style.jackpot,
+      style.jackpotEcho,
+      style.twinkles,
+      style.fireworks,
+    ])
+      ...burst.emoji,
+  ]);
 
   final FunSettings Function() _settings;
   final CelebrationStyle Function() _style;
@@ -105,8 +119,14 @@ class FunEngine extends Celebrations {
       ? ''
       : (_decks[lines] ??= CopyDeck(lines, random: _random)).next();
 
-  static Color _onColor(Color color) =>
-      color.computeLuminance() > 0.55 ? _ink : _white;
+  /// White or ink on [color], whichever reads better.
+  static Color _onColor(Color color) {
+    final l = color.computeLuminance();
+    return (1.05 / (l + 0.05)) >=
+            ((l + 0.05) / (_ink.computeLuminance() + 0.05))
+        ? _white
+        : _ink;
+  }
 
   void _guard(String what, VoidCallback body) {
     try {
@@ -162,6 +182,7 @@ class FunEngine extends Celebrations {
       final settings = _settings();
       final style = _style();
       final calm = resolveCalm(context, settings.calm);
+      _prime(style);
 
       final retick = _reticks > 0;
       if (retick) _reticks--;
@@ -282,7 +303,9 @@ class FunEngine extends Celebrations {
       ),
     );
     if (style.shockwave) {
-      layer.add(RingEffect(center: at, color: color, to: 50.0 + 4 * step));
+      layer
+        ..add(GlowEffect(center: at, color: color))
+        ..add(RingEffect(center: at, color: color, to: 50.0 + 4 * step));
     }
 
     if (isJackpot) {
@@ -454,6 +477,7 @@ class FunEngine extends Celebrations {
         subtitle: subtitle,
         color: color,
         checkColor: _onColor(color),
+        surface: theme.colorScheme.surfaceContainerLowest,
         titleStyle: base
             .merge(theme.textTheme.headlineMedium)
             .copyWith(

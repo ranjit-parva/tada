@@ -123,3 +123,75 @@ Plain `chrome --headless=new --screenshot --window-size=412,915 --virtual-time-b
 - Merge when done and checked: in the worktree, `git rebase main` (a conflict in pubspec.yaml: keep both sides' dependencies, then regenerate pubspec.lock with `flutter pub get` and re-run the checks), then `git -C ~/ws/tada merge --ff-only <feature>` (if main moved meanwhile, rebase again). Leave the worktree in place afterwards.
 - Before merging: `flutter analyze` clean, `flutter test` green, `flutter build web` OK, and for anything visible a `tool/shot.sh` screenshot you have looked at.
 - Small commits with plain messages; no AI or Claude co-author trailer.
+
+## Fun engine
+
+T5's engine in `lib/fun/` makes finishing a task feel good: the check fills and springs, confetti bursts from the check box, a line of micro-copy pops out, quick ticks build a combo with rising chimes, about 1 tick in 20 is a jackpot, and a cleared list gets a full-screen moment. Every effect draws on one overlay layer that ignores pointers, so the row can vanish underneath and the next tap is never blocked.
+
+What the screens use:
+
+```dart
+final celebrations = ref.read(celebrationsProvider);
+final calm = ref.watch(funSettingsProvider).calm; // null: follow the platform
+
+TadaCheck(
+  value: task.done,
+  color: list.color,
+  calm: calm,
+  semanticLabel: task.title,
+  onPressDown: (origin) => celebrations.checkPressed(context, origin: origin),
+  onChanged: (done, origin) {
+    // update the task first, then:
+    if (done) {
+      celebrations.taskCompleted(context, origin: origin, color: list.color,
+          doneToday: stats.doneToday, streakDays: stats.streakDays);
+      if (listIsNowEmpty) {
+        celebrations.listCleared(context, listName: list.name, color: list.color);
+      }
+    } else {
+      celebrations.taskUncompleted(context, origin: origin);
+    }
+  },
+)
+StrikeText(task.title, struck: task.done, style: titleStyle, calm: calm)
+DailyRing(done: stats.doneToday, goal: goal, color: list.color, calm: calm)
+StreakBadge(days: stats.streakDays, lit: stats.doneToday > 0, calm: calm)
+```
+
+- `TadaCheck` animates at once on tap (the parent then updates `value`); a changed `value` (undo) animates back. `origin` is its centre in global coordinates, ready for the engine.
+- `celebrations.lastMessage` holds the line just chosen ("Nice.", "×3 · On a roll!"), for an Undo snackbar. If the snackbar shows it, set `CelebrationStyle(floatingMessage: false)` so it isn't shown twice.
+- `DailyRing` takes `segmented: true` and `segmentColors` (one per done task) for a ring painted in the lists' colours, and a `child` in its centre; it spins once when it fills.
+- Read `celebrationsProvider` once at startup (for example in the home screen's `initState`): that preloads the sounds.
+
+Settings (`lib/fun/fun_settings.dart`): `funSettingsProvider` holds `FunSettings(sound, haptics, calm)`, saved with `shared_preferences` under `fun.sound`, `fun.haptics` and `fun.calm`. `calm` is `null` until the user picks, which follows the platform's reduce-motion setting; show the toggle as `settings.calmIn(context)`. Change them with `ref.read(funSettingsProvider.notifier).setSound(bool)`, `setHaptics(bool)` and `setCalm(bool?)`. Calm mode: no particles, washes or labels, a 120 ms check, one soft sound.
+
+The look (`lib/fun/fun_style.dart`): `celebrationStyleProvider` returns a `CelebrationStyle`: the bursts (`BurstSpec`: count, shapes, palette, speed, gravity, drag, spin, life, size, fade, emoji), the palette builder, the copy, combo window and top step, jackpot odds, volumes and the cleared-list timing. The engine reads it at every call; the defaults are neutral confetti in the list's colours until the look is picked.
+
+| File | What |
+| --- | --- |
+| `celebrations.dart` | the contract and `celebrationsProvider` |
+| `fun_engine.dart` | `FunEngine`: decides combo, jackpot and copy; schedules effects, sounds, haptics |
+| `fun_layer.dart` | `FunLayer`, the overlay; effects: burst, ring, wash, label, card, delayed callback |
+| `particles.dart` | `ParticleSystem` (one `CustomPainter`, capped at 140) and `BurstSpec` |
+| `combo.dart`, `jackpot.dart`, `copy_deck.dart` | combo tracker, seedable jackpot roller, copy rotation |
+| `fun_sounds.dart`, `sound_backend_*.dart` | Web Audio in the browser, low-latency `audioplayers` on Android |
+| `fun_haptics.dart` | `HapticFeedback` on phones, nothing on the web |
+| `check_circle.dart`, `strike_text.dart`, `daily_ring.dart`, `streak_badge.dart` | the widgets |
+| `playground_main.dart` | the playground |
+
+Sounds: `tool/make_sounds.py` (Python stdlib) renders every WAV in `assets/sounds/` from recipes (oscillators, notes, glides, envelopes, filters), 44.1 kHz mono, peaks at -12 dBFS or below. To add one: add a recipe, run `python3 tool/make_sounds.py`, add a `FunSound` value named like the file and play it with `sounds.play(FunSound.name)`. Browsers allow sound only after the first tap on the page, and `tool/shot.sh` mutes Chrome.
+
+To add a celebration: add a member with a default body to `Celebrations` (it stays additive), implement it in `FunEngine` by adding effects to `FunLayer.of(context)` (`BurstEffect`, `RingEffect`, `WashEffect`, `LabelEffect`, `CardEffect`, or a new `FunEffect`), and give it a button and a `?demo=` name in the playground.
+
+Playground: buttons for each celebration, colours, sound, haptics and calm, without touching the screens.
+
+```sh
+flutter run -t lib/fun/playground_main.dart -d web-server --web-hostname 127.0.0.1 --web-port 4351
+flutter build web --release --no-web-resources-cdn \
+  -t lib/fun/playground_main.dart -o build/playground   # then serve build/playground on 4351
+SETTLE_MS=760 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot" "$SCRATCH/jackpot.png"
+```
+
+`?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one 500 ms after the first frame (`SETTLE_MS` of about 600 to 900 catches it mid-flight); `?color=iris|sky|mint|tangerine|rose|sunflower` sets the list colour.
+
+In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSoundsProvider.overrideWithValue(SilentFunSounds())], ...)`, or replace the whole engine with `celebrationsProvider.overrideWithValue(fake)`. The real engine is safe in widget tests too (it is silent under `flutter test`); `pumpAndSettle` waits for its effects to finish.

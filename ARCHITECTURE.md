@@ -311,3 +311,25 @@ SETTLE_MS=1700 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot&slow=8" "$SCRAT
 `?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one 500 ms after the first frame; `?slow=8` plays everything 8 times slower, so a shot catches a burst mid-flight reliably (`?demo=check&slow=8` with `SETTLE_MS=1700` is about 150 ms in); `?color=iris|sky|mint|tangerine|rose|sunflower` sets the list colour.
 
 In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSoundsProvider.overrideWithValue(SilentFunSounds())], ...)`, or replace the whole engine with `celebrationsProvider.overrideWithValue(fake)`. The real engine is safe in widget tests too (it is silent under `flutter test`); `pumpAndSettle` waits for its effects to finish.
+
+## Screens and looks
+
+T4 `screens` owns `lib/ui/` and `lib/theme/`. The app is one screen, `HomeScreen` (`lib/ui/home_screen.dart`), top to bottom: `HomeHeader` (emoji, title, streak, daily ring, ⋮ menu; `header.dart`), `ListSwitcher`, `TaskListView` (open tasks, an empty state, "Completed (n)"), `QuickAddBar`; the snackbar floats above the bar. Sheets: task details (`task_details_sheet.dart`), the list editor and the Lists sheet (`list_editor_sheet.dart`).
+
+Every visual choice comes from the look (`TadaLook`, `lib/theme/tada_look.dart`), so a new look is mostly new tokens:
+
+| Token class | Holds |
+| --- | --- |
+| `TadaColors` | light and dark: bg, surface, ink 1-3, line, chip, checkIdle, danger, accent |
+| `ListPaint` | one per `ListColor`: base, deep and light text shades, onBase (the check mark) |
+| `TadaType` | display, body and label families; text roles from listTitle to input |
+| `TadaShape` | rows, check, chips, quick-add bar, sheet and snackbar radii, ring, phone width |
+| `TadaMotion` | hold 900 ms (calm 600), exit 300 ms, snackbar 4 s |
+
+Variants a look picks: `SwitcherStyle` (tabs, bubbles, cartridges), `ChipStyle` (soft, emoji, caps), `HeaderStyle` (title, bubble, hud), `RowStyle` (flat, card), and the flags `pageFollowsList`, `ringSegmented`, `ringShowsCount`, `raisedBar`.
+
+- `lookProvider` (`lib/theme/looks.dart`) gives the look, now `neutralLook`. `buildTadaTheme` turns it into the Material theme, so stock sheets, menus and pickers follow it; widgets read tokens with `context.tada` (`tada.colors`, `tada.text`, `tada.shape`, `tada.paint(list.color)`).
+- A new look: a `const TadaLook` next to `neutralLook`, its fonts in `assets/fonts/` under `flutter: fonts:`, and `lookProvider` returning it. Not drawn yet: the `bubbles` and `cartridges` switchers and the `bubble` and `hud` headers, which fall back to tabs and the title.
+- `TaskActions` (`lib/ui/actions.dart`) does what the screens do to tasks and lists, with the celebration calls and the Undo snackbars. A ticked row is held by `heldTasksProvider` (`lib/ui/ui_state.dart`), merged back into its place by `viewTasksProvider`, and leaves for Completed after the hold.
+- Theme mode (system, light, dark) is `themeModeProvider`, saved in `shared_preferences` under `ui.themeMode`.
+- Screenshots of every state: `test/ui/shots/run.sh "$SCRATCH/shots"` builds `test/ui/shots/main.dart` (the real app on sample data, one state per `?shot=`: home, today, quickadd, details, datepicker, editor, lists, completed, menu, finish), serves it on 4341 and shoots each light and dark, plus a wide window (about 2 minutes). `test/ui/flows_test.dart` covers the flows with taps.

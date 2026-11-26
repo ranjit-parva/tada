@@ -7,13 +7,13 @@ import 'package:tada/data/data.dart';
 import 'package:tada/fun/celebrations.dart';
 import 'package:tada/fun/check_circle.dart';
 import 'package:tada/fun/fun_settings.dart';
+import 'package:tada/fun/jelly_card.dart';
 import 'package:tada/fun/strike_text.dart';
 import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
 import 'package:tada/ui/chips.dart';
-import 'package:tada/ui/task_card.dart';
 import 'package:tada/ui/task_details_sheet.dart';
 
 /// One task: its check, its title (struck through when done), one line of notes and its
@@ -205,9 +205,11 @@ class _TaskTileState extends ConsumerState<TaskTile>
     );
 
     if (card) {
-      tile = jellyCard(
+      tile = JellyCard(
         done: task.done,
         tint: paint.base,
+        calm: calm,
+        borderRadius: BorderRadius.circular(tada.shape.rowRadius),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: c.surface,

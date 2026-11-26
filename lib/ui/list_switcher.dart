@@ -27,29 +27,89 @@ class ListSwitcher extends ConsumerWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: tada.shape.pagePadding - 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Tab(
-              key: const ValueKey('tab-today'),
-              label: '☀️ Today',
-              selected: view.isToday,
-              onTap: () => actions.showView(const HomeView.today()),
-            ),
-            for (final summary in lists)
+      child: _EdgeFade(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(
+            horizontal: tada.shape.pagePadding - 10,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               _Tab(
-                key: ValueKey('tab-${summary.list.id}'),
-                label: listLabel(summary.list),
-                selected: view.listId == summary.list.id,
-                onTap: () => actions.showView(HomeView.list(summary.list.id)),
-                onLongPress: () =>
-                    showListEditor(context, actions, list: summary.list),
+                key: const ValueKey('tab-today'),
+                label: '☀️ Today',
+                selected: view.isToday,
+                onTap: () => actions.showView(const HomeView.today()),
               ),
-            _NewListTab(onTap: () => showListEditor(context, actions)),
-          ],
+              for (final summary in lists)
+                _Tab(
+                  key: ValueKey('tab-${summary.list.id}'),
+                  label: listLabel(summary.list),
+                  selected: view.listId == summary.list.id,
+                  onTap: () => actions.showView(HomeView.list(summary.list.id)),
+                  onLongPress: () =>
+                      showListEditor(context, actions, list: summary.list),
+                ),
+              _NewListTab(onTap: () => showListEditor(context, actions)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades a horizontal scroller's edges where there is more to scroll to.
+class _EdgeFade extends StatefulWidget {
+  const _EdgeFade({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_EdgeFade> createState() => _EdgeFadeState();
+}
+
+class _EdgeFadeState extends State<_EdgeFade> {
+  bool _before = false;
+  bool _after = false;
+
+  bool _onMetrics(ScrollMetrics metrics) {
+    final before = metrics.extentBefore > 1;
+    final after = metrics.extentAfter > 1;
+    if (before != _before || after != _after) {
+      setState(() {
+        _before = before;
+        _after = after;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const fade = 28.0;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _onMetrics(n.metrics),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) => _onMetrics(n.metrics),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) {
+            final edge = rect.width <= 0
+                ? 0.0
+                : (fade / rect.width).clamp(0.0, 0.5);
+            return LinearGradient(
+              colors: [
+                _before ? const Color(0x00000000) : const Color(0xFF000000),
+                const Color(0xFF000000),
+                const Color(0xFF000000),
+                _after ? const Color(0x00000000) : const Color(0xFF000000),
+              ],
+              stops: [0, edge, 1 - edge, 1],
+            ).createShader(rect);
+          },
+          child: widget.child,
         ),
       ),
     );

@@ -169,35 +169,53 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
                       ),
                     ),
             ),
-            SizedBox(
-              height: shape.barHeight,
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: shape.barHeight),
               child: Row(
+                // Long text wraps (up to three lines); the icons stay on the last line.
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   const SizedBox(width: 16),
-                  Icon(
-                    Icons.add_rounded,
-                    size: 22,
-                    color: focusNode.hasFocus ? accent : c.ink3,
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: (shape.barHeight - 22) / 2,
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      size: 22,
+                      color: focusNode.hasFocus ? accent : c.ink3,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: TextField(
-                      key: const ValueKey('quick-add'),
-                      controller: controller,
-                      focusNode: focusNode,
-                      style: tada.text.inputStyle.copyWith(color: c.ink),
-                      cursorColor: accent,
-                      textInputAction: TextInputAction.done,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: hint,
-                        hintStyle: tada.text.inputStyle.copyWith(color: c.ink3),
-                        border: InputBorder.none,
-                        isCollapsed: true,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: (shape.barHeight - 22) / 2,
                       ),
-                      onSubmitted: (_) => _submit(),
-                      // Keep focus after Enter, for the next task.
-                      onEditingComplete: () {},
+                      child: TextField(
+                        key: const ValueKey('quick-add'),
+                        controller: controller,
+                        focusNode: focusNode,
+                        style: tada.text.inputStyle.copyWith(color: c.ink),
+                        cursorColor: accent,
+                        minLines: 1,
+                        maxLines: 3,
+                        // Enter adds the task (no new lines), even though it wraps.
+                        keyboardType: TextInputType.text,
+                        textInputAction: TextInputAction.done,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          hintText: hint,
+                          hintStyle: tada.text.inputStyle.copyWith(
+                            color: c.ink3,
+                          ),
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                        ),
+                        onSubmitted: (_) => _submit(),
+                        // Keep focus after Enter, for the next task.
+                        onEditingComplete: () {},
+                      ),
                     ),
                   ),
                   AnimatedSwitcher(
@@ -207,7 +225,10 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
                     child: hasText
                         ? Padding(
                             key: const ValueKey('send'),
-                            padding: const EdgeInsets.only(right: 8),
+                            padding: EdgeInsets.only(
+                              right: 8,
+                              bottom: (shape.barHeight - 36) / 2,
+                            ),
                             child: SizedBox.square(
                               dimension: 36,
                               child: IconButton.filled(

@@ -25,6 +25,7 @@ const TadaLook neutralLook = TadaLook(
     onAccent: Color(0xFFFFFFFF),
     backdrop: Color(0xFFEDEDEF),
     shadow: Color(0x1A1C1C1E),
+    snackAction: Color(0xFFB0ADFF),
   ),
   dark: TadaColors(
     brightness: Brightness.dark,
@@ -42,6 +43,7 @@ const TadaLook neutralLook = TadaLook(
     onAccent: Color(0xFF14142B),
     backdrop: Color(0xFF0B0B0C),
     shadow: Color(0x66000000),
+    snackAction: Color(0xFF4A46D4),
   ),
   paints: {
     ListColor.violet: ListPaint(Color(0xFF7B61FF)),

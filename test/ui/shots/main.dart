@@ -8,6 +8,10 @@
 //   editor     the list editor for Groceries
 //   completed  a list with Completed expanded
 //   menu       the ⋮ menu
+//   lists      the Lists sheet (reorder, edit, new)
+//   datepicker the details sheet's "Pick a date…" calendar
+//   finish     ticks "Pay electricity bill" off `tick` ms after start (default 2300), so a
+//              shot taken 2500 ms after the first frame catches the hold, burst and snackbar
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tada/app.dart';
 import 'package:tada/data/data.dart';
+import 'package:tada/fun/check_circle.dart';
 import 'package:tada/state/providers.dart';
 import 'package:tada/ui/actions.dart';
 import 'package:tada/ui/list_editor_sheet.dart';
@@ -68,6 +73,35 @@ Future<void> main() async {
       unawaited(showListEditor(context, actions, list: list('Groceries')));
     case 'completed':
       container.read(completedOpenProvider.notifier).set(true);
+    case 'finish':
+      final wait = int.tryParse(Uri.base.queryParameters['tick'] ?? '') ?? 2300;
+      await Future<void>.delayed(Duration(milliseconds: wait - 200));
+      final done = task('Pay electricity bill');
+      final check = _findElement(
+        (w) => w is TadaCheck && w.semanticLabel == done.title,
+      );
+      final box = check!.renderObject! as RenderBox;
+      actions.complete(done, box.localToGlobal(box.size.center(Offset.zero)));
+    case 'lists':
+      unawaited(showManageLists(context, actions));
+    case 'datepicker':
+      unawaited(showTaskDetails(context, actions, task('Call mom').id));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final chip = _findElement(
+        (w) => w.key == const ValueKey('details-pick-date'),
+      );
+      InkWell? ink;
+      void visit(Element element) {
+        if (ink != null) return;
+        if (element.widget is InkWell) {
+          ink = element.widget as InkWell;
+          return;
+        }
+        element.visitChildren(visit);
+      }
+
+      chip?.visitChildren(visit);
+      ink?.onTap?.call();
     case 'menu':
       final menu = _findElement((w) => w.key == const ValueKey('home-menu'));
       final state = (menu as StatefulElement?)?.state;

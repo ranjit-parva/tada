@@ -201,21 +201,29 @@ class _CompletedHeaderState extends State<CompletedHeader>
         onTap: widget.onTap,
         child: Padding(
           padding: EdgeInsets.fromLTRB(tada.shape.pagePadding, 18, 16, 14),
-          child: Row(
-            children: [
-              ScaleTransition(
-                scale: _bump.drive(_scale),
-                alignment: Alignment.centerLeft,
-                child: Text('Completed (${widget.count})', style: style),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ScaleTransition(
+              scale: _bump.drive(_scale),
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Completed (${widget.count})', style: style),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: widget.open ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: c.ink2,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              AnimatedRotation(
-                turns: widget.open ? 0.5 : 0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                child: Icon(Icons.expand_more_rounded, size: 20, color: c.ink2),
-              ),
-            ],
+            ),
           ),
         ),
       ),

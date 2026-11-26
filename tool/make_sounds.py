@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Render Tada's celebration sounds: short, soft, original WAVs from small synth recipes.
+"""Render Tada's celebration sounds (look B, Pop) from the design prototype's WebAudio recipes.
 
-    python3 tool/make_sounds.py               # render every sound into assets/sounds/
-    python3 tool/make_sounds.py --only pop    # render one (repeat --only for more)
-    python3 tool/make_sounds.py --check       # read the WAVs back, check them against the recipes
+    python3 tool/make_sounds.py                 # render every sound into assets/sounds/
+    python3 tool/make_sounds.py --only squish   # render one (repeat --only for more)
+    python3 tool/make_sounds.py --check         # read the WAVs back and check them
 
-Every file is 44.1 kHz mono 16-bit PCM: the voices are summed, faded in and out over 2 ms,
-the tail is trimmed once it stays below -60 dBFS, and the peak is normalised to the recipe's
-`peak_db` (default -12 dBFS). Renders are deterministic: noise comes from a generator seeded
-by the sound's name, so a recipe gives the same bytes on every run and git only shows a diff
-when a recipe changes.
+The engine mirrors `voice()` and `noise()` in design/prototype.html, so the app sounds like
+the prototype: an oscillator (sine, triangle, square, sawtooth) whose pitch can ramp
+exponentially (f -> f2 -> f3) or linearly (`sweep`), with an optional vibrato and lowpass,
+under a gain that rises linearly from 0.0001 to g over `att` ms, holds, then falls
+exponentially to 0.0001 over `dec` ms; and filtered white noise that starts at g and falls
+the same way. Everything goes through the prototype's master gain of 0.55 and keeps the
+prototype's relative loudness: a file is only scaled down if its peak would pass -12 dBFS,
+never up. Then a 2 ms fade in, the tail trimmed once it stays below -60 dBFS, a 2 ms fade
+out. Every file is 44.1 kHz mono 16-bit PCM. Renders are deterministic (noise and random
+pitches come from generators seeded by name), so git only shows a diff when a recipe changes.
 
-Add a sound: add a recipe to SOUNDS below (a dict with a list of voices; the keys are listed
-under "Recipe keys"), run this script, and play the new file from the engine in lib/fun/.
-Nothing to declare: pubspec.yaml lists the whole assets/sounds/ folder as an asset.
+Add a sound: add a recipe to SOUNDS below (the keys are listed under "Recipe keys"), run
+this script, and play the new file from the engine in lib/fun/ (a `FunSound` named like the
+file). Nothing to declare: pubspec.yaml lists the whole assets/sounds/ folder as an asset.
 Python 3 standard library only. It never plays anything; listen in the app.
 """
 
 import argparse
+import cmath
 import math
 import random
 import struct
@@ -26,146 +32,121 @@ from pathlib import Path
 
 SAMPLE_RATE = 44100
 OUT_DIR = Path(__file__).resolve().parent.parent / "assets" / "sounds"
+MASTER = 0.55  # the prototype's master gain
 
-# Recipe keys
+# Recipe keys (the prototype's names, times in ms)
 #
-# A sound:  voices (list), peak_db (default -12), max_ms (a hard cap: it warns if it has to
-#           cut), filters (applied to the mix, same form as a voice's).
-# A voice:  wave       "sine" | "triangle" | "square" | "saw" | "noise"
-#           freq       Hz (440) or a note name ("C6", "F#5", "Bb4"); unused for noise
-#           ratio      multiplies freq, for partials (2.01: a slightly sharp octave)
-#           freq_to    glide exponentially to this pitch over glide_ms, then stay there
-#           glide      [(to, ms), ...]: several glides one after another (instead of freq_to)
-#           vibrato    (rate Hz, depth Hz)
-#           gain       linear, relative to the other voices (the file is normalised after)
-#           start_ms   when the voice starts in the file (arpeggios, layers)
-#           attack_ms  raised-cosine rise (default 2)
-#           hold_ms    time at full level after the attack (default 0)
-#           decay_ms   exponential fall to -60 dB (default 300)
-#           dur_ms     gate: the voice stops after this many ms, with a 1 ms release
-#           filters    [{"type": "lowpass" | "highpass", "freq": Hz},   one-pole, 6 dB/octave
-#                       {"type": "bandpass", "freq": Hz, "q": Q}]       RBJ biquad, 0 dB peak
+# A sound:  voices (list), max_ms (a hard cap: --check fails past it).
+# A voice:  type   "sine" | "triangle" | "square" | "sawtooth"
+#           f      Hz; f2 then f3: exponential ramps over gl then gl2 (default 60 each)
+#           sweep  a linear ramp from f to this over gl (instead of f2)
+#           g      peak gain; att (default 3), hold (default 0), dec (default 200)
+#           lp     lowpass cutoff in Hz (RBJ biquad, Q 0.707)
+#           vr, vd vibrato rate and depth in Hz (depth default 8)
+#           at     start time in the file
+# A noise:  noise True; ft "bandpass" (default) | "highpass" | "lowpass"; f cutoff Hz;
+#           q (default 1); g starting gain; dec; at
 
 
-def pling(note, at=0, gain=1.0, decay=420, attack=3, hold=0):
-    """The glassy pling: a sine, a slightly sharp octave and a soft triangle twelfth.
+def mf(midi):
+    """A MIDI note's frequency: 69 -> 440 Hz, 84 -> C6."""
+    return 440.0 * 2 ** ((midi - 69) / 12)
 
-    The upper partials die away faster than the fundamental, as on a struck glass.
-    """
-    common = {"freq": note, "start_ms": at, "attack_ms": attack, "hold_ms": hold}
+
+def pop(r, g, at=0):
+    """SND.b.pop: a sine bending up 420 -> 980 Hz and settling at 700, times ratio r."""
+    return {"type": "sine", "f": 420 * r, "f2": 980 * r, "f3": 700 * r, "gl": 60, "gl2": 60,
+            "g": g, "att": 2, "dec": 140, "at": at}
+
+
+# The combo steps climb the major scale: 0 2 4 5 7 9 11 12 semitones.
+STEP_SEMITONES = [0, 2, 4, 5, 7, 9, 11, 12]
+
+
+def hit(step):
+    """A tick at combo `step`: SND.b.hit (the pop and its click) plus the 1.5x blip that the
+    celebration plays 80 ms later."""
+    r = 2 ** (STEP_SEMITONES[step - 1] / 12)
     return [
-        {**common, "wave": "sine", "gain": 0.60 * gain, "decay_ms": decay},
-        {**common, "wave": "sine", "ratio": 2.01, "gain": 0.18 * gain, "decay_ms": decay * 0.6},
-        {**common, "wave": "triangle", "ratio": 3.0, "gain": 0.06 * gain, "decay_ms": decay * 0.4},
+        pop(r, 0.5),
+        {"noise": True, "ft": "highpass", "f": 1500, "g": 0.25, "dec": 10},
+        pop(r * 1.5, 0.2, at=80),
     ]
 
 
-def shimmer(notes, at=0, gain=0.08, attack=80, decay=1200):
-    """High sines with a gentle 6 Hz vibrato: a sparkle that hangs in the air."""
-    return [
-        {"wave": "sine", "freq": n, "start_ms": at, "gain": gain, "attack_ms": attack,
-         "decay_ms": decay, "vibrato": (6, 8)}
-        for n in notes
-    ]
-
-
-# The reward chime and the combo steps: the pling up a major pentatonic. The top steps are a
-# touch shorter and quieter, so a long combo climbs without getting shrill.
-CHIME_NOTES = ["C6", "D6", "E6", "G6", "A6", "C7", "D7", "E7"]
+_sparkle = random.Random("sparkle")  # str seeds are stable across runs and machines
+SPARKLE_HZ = [2000 + _sparkle.random() * 2000 for _ in range(6)]
 
 SOUNDS = {
-    # Finger down on the check: a tiny, dry tick.
-    "tick": {
-        "peak_db": -20,
-        "max_ms": 40,
-        "voices": [
-            {"wave": "noise", "attack_ms": 1, "decay_ms": 15, "dur_ms": 6,
-             "filters": [{"type": "bandpass", "freq": 2500, "q": 1.0}]},
-            {"wave": "sine", "freq": 2400, "gain": 0.35, "attack_ms": 1, "decay_ms": 15},
-        ],
+    # The tick at each combo step (pop_1 is a lone tick).
+    **{f"pop_{step}": {"max_ms": 400, "voices": hit(step)} for step in range(1, 9)},
+    # Finger down on the check: a soft downward squish.
+    "squish": {
+        "max_ms": 150,
+        "voices": [{"type": "sine", "f": 300, "f2": 180, "gl": 50, "g": 0.12, "dec": 40}],
     },
-    # The check lands: a soft bubbly pop that bends up and settles, with a tiny click.
-    "pop": {
-        "peak_db": -16,
-        "max_ms": 180,
-        "voices": [
-            {"wave": "sine", "freq": 420, "glide": [(980, 50), (760, 60)],
-             "attack_ms": 2, "decay_ms": 120},
-            {"wave": "noise", "gain": 0.2, "attack_ms": 0.5, "decay_ms": 10, "dur_ms": 10,
-             "filters": [{"type": "highpass", "freq": 1500}]},
-        ],
-    },
-    **{
-        f"chime_{step + 1}": {
-            "peak_db": -12 - 0.37 * max(0, step - 1),
-            "max_ms": 700,
-            "filters": [{"type": "lowpass", "freq": 6000}],
-            "voices": pling(note, decay=420 - 14 * step),
-        }
-        for step, note in enumerate(CHIME_NOTES)
-    },
-    # Untick: the pling stepping down a fourth, quiet.
+    # The day's first tick lights the streak: a small high pop.
+    "streak": {"max_ms": 250, "voices": [pop(1.3, 0.2)]},
+    # Untick (the prototype has none for B): the pop reversed, short and soft.
     "undo": {
-        "peak_db": -18,
-        "max_ms": 300,
-        "filters": [{"type": "lowpass", "freq": 6000}],
-        "voices": pling("G5", gain=0.3, decay=200) + pling("D5", at=40, gain=0.3, decay=200),
+        "max_ms": 250,
+        "voices": [{"type": "sine", "f": 700, "f2": 420, "gl": 90, "g": 0.18, "att": 2,
+                    "dec": 120}],
     },
-    # The day's first tick lights the streak: a warm upward swoop.
-    "streak": {
-        "peak_db": -18,
-        "max_ms": 450,
+    # The jackpot's toy piano: C6 E6 G6 C7 E7 G7, 55 ms apart.
+    "pinata": {
+        "max_ms": 800,
         "voices": [
-            {"wave": "sine", "freq": 220, "freq_to": 440, "glide_ms": 120,
-             "attack_ms": 12, "hold_ms": 40, "decay_ms": 300},
-            {"wave": "sine", "freq": 440, "freq_to": 880, "glide_ms": 120, "gain": 0.25,
-             "attack_ms": 12, "hold_ms": 40, "decay_ms": 220},
+            voice
+            for i, midi in enumerate([84, 88, 91, 96, 100, 103])
+            for voice in (
+                {"type": "triangle", "f": mf(midi), "g": 0.3, "dec": 300, "at": i * 55},
+                {"type": "sine", "f": 2 * mf(midi), "g": 0.1, "dec": 300, "at": i * 55},
+            )
         ],
     },
-    # The rare jackpot: a rising arpeggio over a shimmer that lingers.
-    "jackpot": {
-        "peak_db": -12,
-        "max_ms": 1800,
-        "filters": [{"type": "lowpass", "freq": 7000}],
-        "voices": pling("C6", 0) + pling("E6", 60) + pling("G6", 120) + pling("C7", 180)
-        + pling("E7", 240, decay=900) + shimmer(["C7", "G7"], at=60, gain=0.1, decay=1500),
+    # The piñata bursts: six tiny high sines.
+    "sparkle": {
+        "max_ms": 500,
+        "voices": [{"type": "sine", "f": hz, "g": 0.06, "att": 3, "dec": 30, "at": i * 70}
+                   for i, hz in enumerate(SPARKLE_HZ)],
     },
-    # A list cleared: "ta-ta-ta-daaa", three dyads up to a held major chord.
-    "cleared": {
-        "peak_db": -12,
-        "max_ms": 1800,
-        "filters": [{"type": "lowpass", "freq": 6500}],
-        "voices": pling("C5", 0, decay=320) + pling("G5", 0, decay=320)
-        + pling("E5", 140, decay=320) + pling("C6", 140, decay=320)
-        + pling("G5", 280, decay=320) + pling("E6", 280, decay=320)
-        + pling("C6", 420, hold=120, decay=900) + pling("G6", 420, hold=120, decay=900)
-        + pling("C7", 420, gain=0.8, hold=120, decay=900)
-        + shimmer(["C7", "G7"], at=420, gain=0.05, decay=900),
+    # A list cleared, as the balloons launch: the party toot.
+    "toot": {
+        "max_ms": 450,
+        "voices": [{"type": "sawtooth", "f": 520, "sweep": 620, "gl": 300, "g": 0.12,
+                    "att": 10, "hold": 260, "dec": 60, "lp": 1800, "vr": 9, "vd": 15}],
     },
 }
 
 # The engine ----------------------------------------------------------------------------------
 
-NOTE_OFFSETS = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
-LN_1000 = math.log(1000.0)  # an exponential decay reaches -60 dB after decay_ms
-SILENCE = 10 ** (-60 / 20)  # -60 dBFS
+FLOOR = 1e-4  # where the prototype's gain ramps start and end
+LIMIT = 10 ** (-12 / 20)  # -12 dBFS: files are scaled down to this if louder, never up
+SILENCE = 10 ** (-60 / 20)  # -60 dBFS: the tail is trimmed below this
 FADE_MS = 2.0
 FILTER_TAIL_MS = 30.0  # rendered after a filtered voice ends, so the filter can ring out
 
 
-def note_hz(value):
-    """440 -> 440.0; "A4" -> 440.0; "C6" -> 1046.5; "F#5", "Bb4" work too."""
-    if isinstance(value, (int, float)):
-        return float(value)
-    name = value.strip()
-    semitone = NOTE_OFFSETS[name[0].upper()]
-    rest = name[1:]
-    if rest[:1] == "#":
-        semitone, rest = semitone + 1, rest[1:]
-    elif rest[:1] == "b":
-        semitone, rest = semitone - 1, rest[1:]
-    midi = 12 * (int(rest) + 1) + semitone
-    return 440.0 * 2 ** ((midi - 69) / 12)
+def biquad(samples, kind, freq, q):
+    """RBJ cookbook biquad, in place: lowpass, highpass, or bandpass (0 dB peak)."""
+    w0 = 2 * math.pi * freq / SAMPLE_RATE
+    cos_w0, alpha = math.cos(w0), math.sin(w0) / (2 * q)
+    if kind == "lowpass":
+        b0, b1, b2 = (1 - cos_w0) / 2, 1 - cos_w0, (1 - cos_w0) / 2
+    elif kind == "highpass":
+        b0, b1, b2 = (1 + cos_w0) / 2, -(1 + cos_w0), (1 + cos_w0) / 2
+    elif kind == "bandpass":
+        b0, b1, b2 = alpha, 0.0, -alpha
+    else:
+        raise ValueError(f"unknown filter {kind!r}")
+    a0, a1, a2 = 1 + alpha, -2 * cos_w0, 1 - alpha
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    x1 = x2 = y1 = y2 = 0.0
+    for i, x in enumerate(samples):
+        y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        samples[i] = y
 
 
 def poly_blep(phase, step):
@@ -179,147 +160,115 @@ def poly_blep(phase, step):
     return 0.0
 
 
-def oscillate(kind, phase, step, rng):
+def oscillate(kind, phase, step):
+    """One sample of a waveform that, like WebAudio's, starts at 0 going up."""
     if kind == "sine":
         return math.sin(2 * math.pi * phase)
     if kind == "triangle":
         return 1.0 - 4.0 * abs(((phase + 0.25) % 1.0) - 0.5)
-    if kind == "saw":
-        return 2.0 * phase - 1.0 - poly_blep(phase, step)
+    if kind == "sawtooth":
+        p = (phase + 0.5) % 1.0
+        return 2.0 * p - 1.0 - poly_blep(p, step)
     if kind == "square":
         value = 1.0 if phase < 0.5 else -1.0
         return value + poly_blep(phase, step) - poly_blep((phase + 0.5) % 1.0, step)
-    if kind == "noise":
-        return rng.uniform(-1.0, 1.0)
-    raise ValueError(f"unknown wave {kind!r}")
+    raise ValueError(f"unknown oscillator {kind!r}")
 
 
-def pitch_track(voice):
-    """The voice's glide segments as (start s, end s, from Hz, to Hz), and its base pitch."""
-    if voice["wave"] == "noise":
-        return 0.0, []
-    base = note_hz(voice["freq"]) * voice.get("ratio", 1.0)
-    glides = list(voice.get("glide", []))
-    if "freq_to" in voice:
-        glides.insert(0, (voice["freq_to"], voice.get("glide_ms", 100)))
-    segments, start, current = [], 0.0, base
-    for target, ms in glides:
-        target_hz = note_hz(target) * voice.get("ratio", 1.0)
-        segments.append((start, start + ms / 1000, current, target_hz))
-        start, current = start + ms / 1000, target_hz
-    return base, segments
+def pitch(voice):
+    """The pitch over time, as voice() sets it: f, then ramps to f2 and f3, or a sweep."""
+    f, gl = voice["f"], voice.get("gl", 60) / 1000
+    segments = []  # (start s, end s, from Hz, to Hz, exponential?)
+    if "f2" in voice:
+        segments.append((0.0, gl, f, voice["f2"], True))
+        if "f3" in voice:
+            gl2 = voice.get("gl2", 60) / 1000
+            segments.append((gl, gl + gl2, voice["f2"], voice["f3"], True))
+    elif "sweep" in voice:
+        segments.append((0.0, gl, f, voice["sweep"], False))
+    final = segments[-1][3] if segments else f
+
+    def at(t):
+        for start, end, f0, f1, exponential in segments:
+            if t < end:
+                u = (t - start) / (end - start)
+                return f0 * (f1 / f0) ** u if exponential else f0 + (f1 - f0) * u
+        return final
+
+    return at
 
 
-def frequency_at(t, base, segments):
-    freq = base
-    for start, end, f0, f1 in segments:
-        if t < start:
-            break
-        if t < end:
-            return f0 * (f1 / f0) ** ((t - start) / (end - start))
-        freq = f1
-    return freq
-
-
-def apply_filters(samples, filters):
-    for spec in filters:
-        kind, cutoff = spec["type"], spec["freq"]
-        if kind in ("lowpass", "highpass"):
-            a = 1.0 - math.exp(-2 * math.pi * cutoff / SAMPLE_RATE)
-            low = 0.0
-            for i, x in enumerate(samples):
-                low += a * (x - low)
-                samples[i] = low if kind == "lowpass" else x - low
-        elif kind == "bandpass":
-            w0 = 2 * math.pi * cutoff / SAMPLE_RATE
-            alpha = math.sin(w0) / (2 * spec.get("q", 1.0))
-            a0 = 1 + alpha
-            b0, b2 = alpha / a0, -alpha / a0
-            a1, a2 = -2 * math.cos(w0) / a0, (1 - alpha) / a0
-            x1 = x2 = y1 = y2 = 0.0
-            for i, x in enumerate(samples):
-                y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2
-                x2, x1, y2, y1 = x1, x, y1, y
-                samples[i] = y
-        else:
-            raise ValueError(f"unknown filter {kind!r}")
-
-
-def render_voice(voice, rng):
-    attack = voice.get("attack_ms", 2) / 1000
-    hold = voice.get("hold_ms", 0) / 1000
-    decay = voice.get("decay_ms", 300) / 1000
+def render_oscillator(voice):
+    """voice(): oscillator -> gain envelope -> optional lowpass."""
+    g = voice["g"]
+    attack = voice.get("att", 3) / 1000
+    hold = voice.get("hold", 0) / 1000
+    decay = voice.get("dec", 200) / 1000
     length = attack + hold + decay
-    gate = voice.get("dur_ms")
-    gate = gate / 1000 if gate is not None else None
-    release = 0.001
-    if gate is not None:
-        length = min(length, gate + release)
-    filters = voice.get("filters", [])
-    total = int(round((length + (FILTER_TAIL_MS / 1000 if filters else 0)) * SAMPLE_RATE))
-    base, segments = pitch_track(voice)
-    vib_rate, vib_depth = voice.get("vibrato", (0.0, 0.0))
-    gain = voice.get("gain", 1.0)
-    kind = voice["wave"]
+    filtered = "lp" in voice
+    total = int(round((length + (FILTER_TAIL_MS / 1000 if filtered else 0)) * SAMPLE_RATE))
+    freq_at = pitch(voice)
+    vib_rate = voice.get("vr", 0.0)
+    vib_depth = voice.get("vd", 8.0) if "vr" in voice else 0.0
+    kind = voice["type"]
 
     out = [0.0] * total
     phase = 0.0
     for i in range(total):
         t = i / SAMPLE_RATE
         if t >= length:
-            break  # silence; the filters ring out over the zeros below
+            break  # the filter rings out over the zeros below
         if t < attack:
-            env = 0.5 - 0.5 * math.cos(math.pi * t / attack)
+            env = FLOOR + (g - FLOOR) * t / attack
         elif t < attack + hold:
-            env = 1.0
+            env = g
         else:
-            env = math.exp(-(t - attack - hold) * LN_1000 / decay)
-        if gate is not None and t > gate:
-            env *= max(0.0, 1.0 - (t - gate) / release)
-        freq = frequency_at(t, base, segments)
+            env = g * (FLOOR / g) ** ((t - attack - hold) / decay)
+        freq = freq_at(t)
         if vib_depth:
             freq += vib_depth * math.sin(2 * math.pi * vib_rate * t)
         step = freq / SAMPLE_RATE
-        out[i] = oscillate(kind, phase, step, rng) * env * gain
+        out[i] = oscillate(kind, phase, step) * env
         phase = (phase + step) % 1.0
-    apply_filters(out, filters)
+    if filtered:
+        biquad(out, "lowpass", voice["lp"], 1 / math.sqrt(2))
+    return out
+
+
+def render_noise(voice, rng):
+    """noise(): white noise -> filter -> gain falling exponentially from g."""
+    g, decay = voice["g"], voice["dec"] / 1000
+    total = int(round((decay + 0.02) * SAMPLE_RATE))
+    out = [rng.uniform(-1.0, 1.0) for _ in range(total)]
+    biquad(out, voice.get("ft", "bandpass"), voice["f"], voice.get("q", 1.0))
+    for i in range(total):
+        t = i / SAMPLE_RATE
+        out[i] *= g * (FLOOR / g) ** (t / decay) if t < decay else FLOOR
     return out
 
 
 def render(name, recipe):
-    """The finished samples of one sound, as floats in -1..1, and whether max_ms cut it."""
+    """The finished samples of one sound, as floats in -1..1."""
     voices = []
     for index, voice in enumerate(recipe["voices"]):
-        rng = random.Random(f"{name}/{index}")  # str seeds are stable across runs
-        offset = int(round(voice.get("start_ms", 0) * SAMPLE_RATE / 1000))
-        voices.append((offset, render_voice(voice, rng)))
+        rng = random.Random(f"{name}/{index}")
+        samples = render_noise(voice, rng) if voice.get("noise") else render_oscillator(voice)
+        voices.append((int(round(voice.get("at", 0) * SAMPLE_RATE / 1000)), samples))
     mix = [0.0] * max(offset + len(samples) for offset, samples in voices)
     for offset, samples in voices:
         for i, x in enumerate(samples):
-            mix[offset + i] += x
-    apply_filters(mix, recipe.get("filters", []))
-
-    fade = int(FADE_MS * SAMPLE_RATE / 1000)
-    for i in range(min(fade, len(mix))):
-        mix[i] *= 0.5 - 0.5 * math.cos(math.pi * i / fade)
+            mix[offset + i] += x * MASTER
 
     peak = max(abs(x) for x in mix)
-    scale = 10 ** (recipe.get("peak_db", -12) / 20) / peak
+    scale = min(1.0, LIMIT / peak)  # down to -12 dBFS if louder; never up
     last = max(i for i, x in enumerate(mix) if abs(x) * scale >= SILENCE)
-    mix = mix[: last + 1]
-
-    capped = False
-    max_ms = recipe.get("max_ms")
-    if max_ms is not None and len(mix) > max_ms * SAMPLE_RATE / 1000:
-        capped = True
-        mix = mix[: int(max_ms * SAMPLE_RATE / 1000)]
-        fade = int(20 * SAMPLE_RATE / 1000)  # a longer fade where the cap cuts a live tail
+    mix = [x * scale for x in mix[: last + 1]]
+    fade = int(FADE_MS * SAMPLE_RATE / 1000)
     for k in range(min(fade, len(mix))):
-        mix[len(mix) - 1 - k] *= 0.5 - 0.5 * math.cos(math.pi * k / fade)
-
-    peak = max(abs(x) for x in mix)  # unchanged by the fades unless the sound is tiny
-    scale = 10 ** (recipe.get("peak_db", -12) / 20) / peak
-    return [x * scale for x in mix], capped
+        ramp = 0.5 - 0.5 * math.cos(math.pi * k / fade)
+        mix[k] *= ramp
+        mix[len(mix) - 1 - k] *= ramp
+    return mix
 
 
 def write_wav(path, samples):
@@ -352,6 +301,43 @@ def stats(path, samples):
     }
 
 
+def fft(values):
+    """Iterative radix-2 FFT; len(values) must be a power of two."""
+    n = len(values)
+    a = list(values)
+    j = 0
+    for i in range(1, n):
+        bit = n >> 1
+        while j & bit:
+            j ^= bit
+            bit >>= 1
+        j |= bit
+        if i < j:
+            a[i], a[j] = a[j], a[i]
+    size = 2
+    while size <= n:
+        w_step = cmath.exp(-2j * math.pi / size)
+        for start in range(0, n, size):
+            w = 1.0
+            for k in range(size // 2):
+                u, v = a[start + k], a[start + k + size // 2] * w
+                a[start + k], a[start + k + size // 2] = u + v, u - v
+                w *= w_step
+        size *= 2
+    return a
+
+
+def strongest_hz(samples, window=4096, pad=16384, floor_hz=150):
+    """The loudest frequency in the first `window` samples (Hann window, zero-padded)."""
+    chunk = samples[:window]
+    hann = [x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (len(chunk) - 1)))
+            for i, x in enumerate(chunk)]
+    spectrum = fft(hann + [0.0] * (pad - len(hann)))
+    low = int(floor_hz * pad / SAMPLE_RATE)
+    best = max(range(low, pad // 2), key=lambda b: abs(spectrum[b]))
+    return best * SAMPLE_RATE / pad
+
+
 def print_row(name, s, note=""):
     print(f"{name + '.wav':<14} {s['ms']:>7.0f} {s['peak']:>9.1f} {s['rms']:>8.1f} "
           f"{s['kb']:>7.1f}  {note}".rstrip())
@@ -360,7 +346,7 @@ def print_row(name, s, note=""):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", action="append", metavar="NAME",
-                        help="render only this sound (e.g. pop or chime_3); repeatable")
+                        help="render only this sound (e.g. squish or pop_3); repeatable")
     parser.add_argument("--check", action="store_true",
                         help="render nothing; read the WAVs back and check them")
     parser.add_argument("--out", type=Path, default=OUT_DIR,
@@ -377,27 +363,32 @@ def main():
 
     args.out.mkdir(parents=True, exist_ok=True)
     print(f"{'file':<14} {'ms':>7} {'peak dBFS':>9} {'RMS dBFS':>8} {'KB':>7}")
-    problems, total_kb = 0, 0.0
+    problems, total_kb, pop_hz = 0, 0.0, []
     for name in names:
         recipe, path = SOUNDS[name], args.out / f"{name}.wav"
         note = ""
         if args.check:
             samples = read_wav(path)
             s = stats(path, samples)
-            target, max_ms = recipe.get("peak_db", -12), recipe.get("max_ms")
-            if abs(s["peak"] - target) > 0.2:
-                note, problems = f"peak off target {target:.1f}", problems + 1
-            if max_ms is not None and s["ms"] > max_ms:
-                note, problems = f"longer than {max_ms} ms", problems + 1
+            if s["peak"] > -12 + 0.05:
+                note, problems = "peak above -12 dBFS", problems + 1
+            if s["ms"] > recipe["max_ms"]:
+                note, problems = f"longer than {recipe['max_ms']} ms", problems + 1
+            if name.startswith("pop_"):
+                hz = strongest_hz(samples)
+                pop_hz.append((name, hz))
+                note = note or f"strongest {hz:.0f} Hz"
         else:
-            samples, capped = render(name, recipe)
+            samples = render(name, recipe)
             write_wav(path, samples)
             s = stats(path, samples)
-            if capped:
-                note = f"cut at max_ms {recipe['max_ms']}: shorten its decay"
         total_kb += s["kb"]
         print_row(name, s, note)
     print(f"{'total':<14} {'':>7} {'':>9} {'':>8} {total_kb:>7.1f}")
+    for (name_a, hz_a), (name_b, hz_b) in zip(pop_hz, pop_hz[1:]):
+        if hz_b <= hz_a:
+            print(f"{name_b} ({hz_b:.0f} Hz) is not above {name_a} ({hz_a:.0f} Hz)")
+            problems += 1
     if problems:
         raise SystemExit(f"{problems} problem(s)")
 

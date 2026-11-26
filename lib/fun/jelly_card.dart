@@ -50,7 +50,11 @@ class _JellyCardState extends State<JellyCard>
   static const double _jelly = 0.42;
   static const double _flash = 0.3;
 
-  late final AnimationController _controller = AnimationController(vsync: this);
+  // Calm is decided above; the platform's reduce-motion must not speed it up again.
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
 
   double get _delay =>
       widget.delay.inMicroseconds / Duration.microsecondsPerSecond;

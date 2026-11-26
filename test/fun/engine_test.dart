@@ -5,12 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tada/fun/celebrations.dart';
+import 'package:tada/fun/combo.dart';
 import 'package:tada/fun/fun_engine.dart';
 import 'package:tada/fun/fun_haptics.dart';
 import 'package:tada/fun/fun_layer.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/fun/fun_sounds.dart';
 import 'package:tada/fun/fun_style.dart';
+import 'package:tada/fun/particles.dart';
 
 class RecordingSounds extends FunSounds {
   final List<String> played = [];
@@ -18,7 +20,7 @@ class RecordingSounds extends FunSounds {
 
   @override
   void play(FunSound sound, {int step = 1, double volume = 1}) {
-    played.add(sound == FunSound.chime ? 'chime$step' : sound.name);
+    played.add(sound == FunSound.pop ? 'pop$step' : sound.name);
     volumes.add(volume);
   }
 }
@@ -37,6 +39,7 @@ void main() {
   late FunSettings settings;
   late CelebrationStyle style;
   late FunEngine engine;
+  late List<int> steps;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -44,7 +47,8 @@ void main() {
     haptics = RecordingHaptics();
     now = Duration.zero;
     settings = const FunSettings();
-    style = CelebrationStyle.neutral;
+    style = CelebrationStyle.pop;
+    steps = [];
     engine = FunEngine(
       settings: () => settings,
       style: () => style,
@@ -52,6 +56,7 @@ void main() {
       haptics: haptics,
       random: math.Random(1),
       clock: () => now,
+      onComboStep: steps.add,
     );
   });
 
@@ -84,59 +89,108 @@ void main() {
     );
   }
 
-  testWidgets(
-    'a completion bursts on the overlay, sounds, buzzes and settles',
-    (tester) async {
-      final context = await pumpScreen(tester);
-      complete(context);
-      final layer = FunLayer.of(context)!;
-      expect(layer.effectCount, greaterThan(0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(layer.particles.particles, isNotEmpty);
-      expect(sounds.played, ['pop', 'chime1']);
-      expect(haptics.played, [FunHaptic.light]);
-      expect(engine.lastMessage, isNotNull);
-      expect(style.copy.done, contains(engine.lastMessage));
-
-      await tester.pumpAndSettle();
-      expect(layer.isIdle, isTrue);
-      expect(tester.binding.hasScheduledFrame, isFalse);
-    },
-  );
-
-  testWidgets('quick completions make a combo with rising chimes', (
+  testWidgets('a tick: pop, fountain and sticker, then it settles', (
     tester,
   ) async {
     final context = await pumpScreen(tester);
-    for (var i = 0; i < 3; i++) {
+    engine.checkPressed(context, origin: const Offset(40, 120));
+    expect(sounds.played, ['squish']);
+    expect(haptics.played, [FunHaptic.light]);
+
+    engine.taskCompletedWithEmoji(
+      context,
+      origin: const Offset(40, 120),
+      color: const Color(0xFF7C5CFF),
+      emoji: '🏡',
+      doneToday: 2,
+      streakDays: 3,
+    );
+    final layer = FunLayer.of(context)!;
+    expect(layer.effectCount, greaterThan(0));
+    expect(sounds.played, ['squish', 'pop1']);
+    expect(haptics.played, [FunHaptic.light, FunHaptic.medium]);
+    expect(style.copy.done, contains(engine.lastMessage));
+    expect(steps, [1]);
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final particles = layer.particles.particles;
+    // 8 emoji (two of them the list's) and 18 candy blobs.
+    expect(
+      particles.where((p) => p.shape == ParticleShape.emoji),
+      hasLength(8),
+    );
+    expect(
+      particles.where((p) => p.shape != ParticleShape.emoji),
+      hasLength(18),
+    );
+
+    await tester.pumpAndSettle();
+    expect(layer.isIdle, isTrue);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('quick ticks: rising pops and level-up stickers', (tester) async {
+    final context = await pumpScreen(tester);
+    final lines = <String?>[];
+    for (var i = 0; i < 5; i++) {
       complete(context);
+      lines.add(engine.lastMessage);
       now += const Duration(milliseconds: 800);
     }
-    expect(engine.lastMoment!.step, 3);
-    expect(engine.lastMessage, startsWith('×3 · '));
-    expect(sounds.played.where((s) => s.startsWith('chime')), [
-      'chime1',
-      'chime2',
-      'chime3',
+    expect(steps, [1, 2, 3, 4, 5]);
+    expect(lines.skip(1), [
+      'Double pop! ✌️',
+      'Triple! 🔥',
+      '×4 Pop-a-lot 🫧',
+      '×5 Unstoppable 🚀',
     ]);
-    expect(haptics.played.last, FunHaptic.medium);
+    expect(sounds.played, ['pop1', 'pop2', 'pop3', 'pop4', 'pop5']);
+
+    now += const Duration(seconds: 5);
+    complete(context);
+    expect(steps.last, 1);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a jackpot gets its own sound, bigger burst and a double buzz', (
+  testWidgets('blobs grow by 8 per combo step under the cap', (tester) async {
+    final context = await pumpScreen(tester);
+    for (var i = 0; i < 8; i++) {
+      complete(context);
+      now += const Duration(milliseconds: 300);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final layer = FunLayer.of(context)!;
+    expect(layer.particles.particles.length, lessThanOrEqualTo(140));
+    expect(layer.particles.particles.length, greaterThan(60));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the piñata: toy piano, a creature, then a sparkling burst', (
     tester,
   ) async {
     final context = await pumpScreen(tester);
     engine.jackpot.forceNext();
     complete(context);
     expect(engine.lastMoment!.jackpot, isTrue);
-    expect(sounds.played, contains('jackpot'));
+    expect(engine.lastMessage, 'JACKPOT! 🦄');
+    expect(sounds.played, ['pop1', 'pinata']);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(FunLayer.of(context)!.particles.particles.length, greaterThan(90));
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 160));
     expect(haptics.played, [FunHaptic.heavy, FunHaptic.light]);
+    expect(sounds.played, isNot(contains('sparkle')));
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(sounds.played.last, 'sparkle');
+    expect(FunLayer.of(context)!.particles.particles.length, greaterThan(60));
+    await tester.pumpAndSettle();
+
+    // The next jackpot brings the next creature.
+    engine.jackpot.forceNext();
+    complete(context);
+    expect(engine.lastMessage, 'JACKPOT! 🐙');
     await tester.pumpAndSettle();
   });
 
@@ -147,6 +201,7 @@ void main() {
     complete(context);
     engine.taskUncompleted(context, origin: const Offset(40, 120));
     expect(sounds.played.last, 'undo');
+    expect(steps, [1, 0]);
     engine.jackpot.forceNext();
     complete(context);
     expect(engine.lastMoment!.retick, isTrue);
@@ -156,27 +211,28 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the day\'s first completion celebrates the streak', (
-    tester,
-  ) async {
+  testWidgets('the day\'s first tick lights the streak', (tester) async {
     final context = await pumpScreen(tester);
     complete(context, doneToday: 1, streakDays: 5);
-    expect(engine.lastMessage, 'Day 5 in a row!');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(sounds.played, ['pop', 'chime1', 'streak']);
+    expect(sounds.played, ['pop1', 'streak']);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('calm mode: no particles, one soft sound', (tester) async {
+  testWidgets('calm mode: no particles, no sound', (tester) async {
     settings = const FunSettings(calm: true);
     final context = await pumpScreen(tester);
+    engine.checkPressed(context, origin: Offset.zero);
     complete(context);
+    engine.listCleared(
+      context,
+      listName: 'Work',
+      color: const Color(0xFF3DA5FF),
+    );
     await tester.pump();
-    final layer = FunLayer.of(context)!;
-    expect(layer.isIdle, isTrue);
-    expect(sounds.played, ['pop']);
-    expect(sounds.volumes.single, style.calmVolume);
+    expect(FunLayer.of(context)!.isIdle, isTrue);
+    expect(sounds.played, isEmpty);
   });
 
   testWidgets('calm follows the platform until the user chooses', (
@@ -200,32 +256,41 @@ void main() {
     engine.listCleared(
       context,
       listName: 'Work',
-      color: const Color(0xFF2E9BFF),
+      color: const Color(0xFF3DA5FF),
     );
     await tester.pumpAndSettle();
-    expect(sounds.volumes.every((v) => v == 0), isTrue);
+    expect(sounds.played, isEmpty);
     expect(haptics.played, isEmpty);
   });
 
-  testWidgets('a cleared list shows its moment after a beat', (tester) async {
+  testWidgets('a cleared list lets the balloons go', (tester) async {
     final context = await pumpScreen(tester);
     engine.listCleared(
       context,
       listName: 'Groceries',
-      color: const Color(0xFFFF9500),
+      color: const Color(0xFFFF8A3D),
     );
-    expect(engine.lastMessage, startsWith('All clear.'));
-    expect(sounds.played, isEmpty);
+    expect(
+      style.copy.cleared.map((t) => '$t Treat yourself.'),
+      contains(engine.lastMessage),
+    );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
-    expect(sounds.played, ['cleared']);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(haptics.played, [
-      FunHaptic.light,
-      FunHaptic.light,
-      FunHaptic.medium,
-    ]);
-    expect(FunLayer.of(context)!.particles.particles, isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(sounds.played, isEmpty);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(sounds.played, ['toot']);
+
+    // Every balloon pops within 0.7 + 8 * 0.09 + 2.2 s, on a pentatonic step.
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final pops = sounds.played.where((s) => s.startsWith('pop')).toList();
+    expect(pops, hasLength(9));
+    expect(
+      pops.toSet().difference({'pop1', 'pop2', 'pop3', 'pop5', 'pop6', 'pop8'}),
+      isEmpty,
+    );
+    expect(haptics.played, List.filled(5, FunHaptic.light));
     await tester.pumpAndSettle();
     expect(FunLayer.of(context)!.isIdle, isTrue);
   });
@@ -249,18 +314,34 @@ void main() {
       ),
       returnsNormally,
     );
-    expect(sounds.played, containsAll(['pop', 'cleared']));
+    expect(sounds.played, ['pop1']);
   });
 
-  testWidgets('a failing style is reported in debug, never thrown', (
+  testWidgets('odd styles never throw', (tester) async {
+    style = const CelebrationStyle(creatures: []);
+    final context = await pumpScreen(tester);
+    engine.jackpot.forceNext();
+    expect(() => complete(context), returnsNormally);
+    await tester.pumpAndSettle();
+    style = const CelebrationStyle(copy: CelebrationCopy(done: []));
+    expect(() => complete(context), returnsNormally);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a fake overriding only taskCompleted hears the emoji call', (
     tester,
   ) async {
-    style = CelebrationStyle(
-      palette: (base, brightness) => throw StateError('boom'),
-    );
+    final fake = _FakeCelebrations();
     final context = await pumpScreen(tester);
-    expect(() => complete(context), returnsNormally);
-    expect(tester.takeException(), isA<StateError>());
+    fake.taskCompletedWithEmoji(
+      context,
+      origin: Offset.zero,
+      color: const Color(0xFF19C9A0),
+      emoji: '💪',
+      doneToday: 1,
+      streakDays: 1,
+    );
+    expect(fake.calls, ['completed 1 1']);
   });
 
   testWidgets(
@@ -281,13 +362,27 @@ void main() {
       celebrations.taskCompleted(
         context,
         origin: Offset.zero,
-        color: const Color(0xFF12C98A),
+        color: const Color(0xFF19C9A0),
         doneToday: 3,
         streakDays: 1,
       );
-      expect(sounds.volumes.every((v) => v == 0), isTrue);
-      expect(haptics.played, [FunHaptic.light]);
+      expect(sounds.played, isEmpty);
+      expect(haptics.played, [FunHaptic.medium]);
+      expect(container.read(comboStepProvider), 1);
       await tester.pumpAndSettle();
     },
   );
+}
+
+class _FakeCelebrations extends NoopCelebrations {
+  final List<String> calls = [];
+
+  @override
+  void taskCompleted(
+    BuildContext context, {
+    required Offset origin,
+    required Color color,
+    required int doneToday,
+    required int streakDays,
+  }) => calls.add('completed $doneToday $streakDays');
 }

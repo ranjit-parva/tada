@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 /// Counts completions that come in quick succession: a combo.
 ///
 /// Each [hit] within [window] of the previous one raises the step by one, up to [maxStep];
@@ -63,4 +65,24 @@ class ComboTracker {
     _step = 0;
     _last = null;
   }
+}
+
+/// The combo step of the latest tick: 0 before any, 1 for a lone tick, 2 for x2, up to 8;
+/// an untick steps it back. The engine sets it; the screens may listen, for example to
+/// sweep the page's hue when it reaches 5:
+///
+/// ```dart
+/// ref.listen(comboStepProvider, (_, step) { if (step == 5) sweepHue(); });
+/// ```
+final comboStepProvider = NotifierProvider<ComboStepNotifier, int>(
+  ComboStepNotifier.new,
+);
+
+/// Holds [comboStepProvider].
+class ComboStepNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  /// Sets the step (the engine calls it).
+  void set(int step) => state = step;
 }

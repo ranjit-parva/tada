@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -149,6 +150,7 @@ class FunLayer extends ChangeNotifier {
     paintAt(FunDepth.below);
     particles.paint(canvas);
     paintAt(FunDepth.above);
+    paintAt(FunDepth.top);
   }
 
   @override
@@ -240,13 +242,17 @@ class _FunPainter extends CustomPainter {
   bool shouldRepaint(_FunPainter oldDelegate) => oldDelegate.layer != layer;
 }
 
-/// Whether an effect paints under the particles (washes, rings) or over them (labels).
+/// Where an effect paints: under the particles (washes, rings), over them (the piñata,
+/// balloons), or on top of everything (words: stickers and the cleared-list line).
 enum FunDepth {
   /// Under the particles.
   below,
 
   /// Over the particles.
   above,
+
+  /// Over everything else.
+  top,
 }
 
 /// Something that happens on a [FunLayer]: a burst, a ring, a wash, a label, a sound cue.
@@ -419,179 +425,284 @@ class WashEffect extends FunEffect {
   }
 }
 
-/// A short line of text in a pill that pops up, rises and fades; with an optional badge
-/// in front of it (a combo's "x3").
-class LabelEffect extends FunEffect {
-  LabelEffect({
+/// Look B's sticker: a white pill with a coloured border and a short line, tilted, that
+/// pops in, floats up and fades.
+class StickerEffect extends FunEffect {
+  StickerEffect({
     required String text,
     required this.anchor,
+    required this.border,
     required TextStyle style,
-    required this.background,
-    String? badge,
-    TextStyle? badgeStyle,
-    this.badgeBackground,
+    this.background = const Color(0xFFFFFFFF),
+    this.tilt = -8 * math.pi / 180,
+    this.overshoot = 1.1,
+    this.life = 0.9,
+    this.rise = 24,
     this.bounds,
-    this.life = 1.15,
-    this.rise = 28,
-    this.tilt = 0,
-    this.textScaler = TextScaler.noScaling,
+    TextScaler textScaler = TextScaler.noScaling,
   }) : _text = TextPainter(
          text: TextSpan(text: text, style: style),
          textDirection: TextDirection.ltr,
          maxLines: 1,
          textScaler: textScaler,
-       )..layout(),
-       _badge = badge == null
-           ? null
-           : (TextPainter(
-               text: TextSpan(text: badge, style: badgeStyle ?? style),
-               textDirection: TextDirection.ltr,
-               maxLines: 1,
-               textScaler: textScaler,
-             )..layout());
+       )..layout();
 
-  /// Where the pill's left end starts (it grows out of there, then rises).
+  /// The sticker's left end, vertically centred (it may shift to stay in [bounds]).
   final Offset anchor;
-  final Color background;
-  final Color? badgeBackground;
 
-  /// Keep the pill inside this rect (the screen, minus a margin).
+  /// The border colour (the list's).
+  final Color border;
+  final Color background;
+
+  /// The tilt in radians (-8 degrees).
+  final double tilt;
+
+  /// The scale it pops to before settling at 1.
+  final double overshoot;
+
+  /// Seconds on screen, and how far it floats up while fading.
+  final double life, rise;
+
+  /// Keep it inside this rect (the screen, minus a margin).
   final Rect? bounds;
-  final double life, rise, tilt;
-  final TextScaler textScaler;
   final TextPainter _text;
-  final TextPainter? _badge;
-  final Paint _fill = Paint();
+  final Paint _paint = Paint()..isAntiAlias = true;
+
+  static const double _padX = 14, _padY = 6;
 
   @override
-  FunDepth get depth => FunDepth.above;
+  FunDepth get depth => FunDepth.top;
 
   @override
   bool isDone(double t) => t >= life;
 
   @override
   void paint(Canvas canvas, Size size, double t) {
-    final k = (t / life).clamp(0.0, 1.0);
-    final pop = Curves.easeOutBack.transform((t / 0.24).clamp(0.0, 1.0));
-    final scale = 0.4 + 0.6 * pop;
-    final fade = k < 0.62
-        ? 1.0
-        : 1 - Curves.easeIn.transform((k - 0.62) / 0.38);
-    final dy = -rise * Curves.easeOutCubic.transform(k);
-    if (fade <= 0) return;
+    final width = _text.width + _padX * 2 + 4;
+    final height = _text.height + _padY * 2 + 4;
+    // Pops in over the first third (easeOutBack-like), rests, then floats up and fades.
+    final popEnd = life / 3;
+    final double scale;
+    if (t < popEnd * 0.9) {
+      scale = overshoot * Curves.easeOutCubic.transform(t / (popEnd * 0.9));
+    } else if (t < popEnd * 1.5) {
+      scale =
+          overshoot +
+          (1 - overshoot) *
+              Curves.easeInOut.transform(
+                ((t - popEnd * 0.9) / (popEnd * 0.6)).clamp(0.0, 1.0),
+              );
+    } else {
+      scale = 1;
+    }
+    final out = ((t - popEnd * 1.5) / (life - popEnd * 1.5)).clamp(0.0, 1.0);
+    final alpha =
+        (t / (popEnd * 0.6)).clamp(0.0, 1.0) *
+        (1 - Curves.easeIn.transform(out));
+    if (alpha <= 0 || scale <= 0) return;
 
-    const padX = 12.0;
-    const padY = 6.0;
-    const gap = 6.0;
-    final badge = _badge;
-    final badgeW = badge == null ? 0.0 : badge.width + 12;
-    final width =
-        _text.width + padX * 2 + (badge == null ? 0 : badgeW + gap - 6);
-    final height = math.max(_text.height, badge?.height ?? 0) + padY * 2;
-    // The pill grows out of its left end, which sits at the anchor.
-    var left = anchor.dx;
-    var middle = anchor.dy + dy;
+    var center = Offset(
+      anchor.dx + width / 2,
+      anchor.dy - rise * Curves.easeOut.transform(out),
+    );
     final bounds = this.bounds;
     if (bounds != null) {
-      left = left.clamp(
-        bounds.left,
-        math.max(bounds.left, bounds.right - width),
-      );
-      middle = middle.clamp(
-        bounds.top + height / 2,
-        math.max(bounds.top + height / 2, bounds.bottom - height / 2),
+      center = Offset(
+        center.dx.clamp(
+          bounds.left + width / 2,
+          math.max(bounds.left + width / 2, bounds.right - width / 2),
+        ),
+        center.dy,
       );
     }
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: width, height: height),
+      Radius.circular(height / 2),
+    );
     canvas
       ..save()
-      ..translate(left, middle)
+      ..translate(center.dx, center.dy)
       ..rotate(tilt)
       ..scale(scale);
-    final rect = Rect.fromLTWH(0, -height / 2, width, height);
-    final pill = RRect.fromRectAndRadius(rect, Radius.circular(height / 2));
-    canvas.drawRRect(
-      pill.shift(const Offset(0, 3)),
-      _fill
-        ..color = const Color(0xFF000000).withValues(alpha: 0.12 * fade)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    _fill.maskFilter = null;
-    canvas.drawRRect(
-      pill,
-      _fill..color = background.withValues(alpha: background.a * fade),
-    );
-    var x = rect.left + padX;
-    if (badge != null) {
-      final badgeRect = Rect.fromLTWH(
-        rect.left + 4,
-        rect.top + 4,
-        badgeW,
-        height - 8,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          badgeRect,
-          Radius.circular(badgeRect.height / 2),
-        ),
-        _fill
-          ..color = (badgeBackground ?? const Color(0xFFFFC93C)).withValues(
-            alpha: fade,
-          ),
-      );
-      _paintFaded(
-        canvas,
-        badge,
-        Offset(badgeRect.center.dx - badge.width / 2, -badge.height / 2),
-        fade,
-      );
-      x = badgeRect.right + gap;
-    }
-    _paintFaded(canvas, _text, Offset(x, -_text.height / 2), fade);
-    canvas.restore();
-  }
-
-  static void _paintFaded(
-    Canvas canvas,
-    TextPainter painter,
-    Offset at,
-    double fade,
-  ) {
-    if (fade >= 0.999) {
-      painter.paint(canvas, at);
-      return;
-    }
-    final bounds = at & painter.size;
     canvas.saveLayer(
-      bounds.inflate(2),
-      Paint()..color = Color.fromRGBO(0, 0, 0, fade),
+      pill.outerRect.inflate(24),
+      Paint()..color = Color.fromRGBO(0, 0, 0, alpha),
     );
-    painter.paint(canvas, at);
-    canvas.restore();
+    canvas.drawRRect(
+      pill.shift(const Offset(0, 4)),
+      _paint
+        ..color = const Color(0x2E000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    _paint.maskFilter = null;
+    canvas
+      ..drawRRect(pill, _paint..color = border)
+      ..drawRRect(pill.deflate(2), _paint..color = background);
+    _text.paint(canvas, Offset(-_text.width / 2, -_text.height / 2));
+    canvas
+      ..restore()
+      ..restore();
   }
 
   @override
-  void dispose() {
-    _text.dispose();
-    _badge?.dispose();
+  void dispose() => _text.dispose();
+}
+
+/// The jackpot's piñata: a big creature emoji bounces up from the bottom edge to the
+/// middle, wiggles, swells and bursts (the burst itself is separate effects at 1.45 s).
+class PinataEffect extends FunEffect {
+  PinataEffect({required this.image, required this.screen});
+
+  /// The creature, drawn 96 px square.
+  final ui.Image? image;
+
+  /// The layer's size.
+  final Size screen;
+  final Paint _paint = Paint()..filterQuality = FilterQuality.medium;
+
+  static const double duration = 1.5;
+  static const double side = 96;
+
+  // The prototype's keyframes: progress, rise (px on a 915 px screen), scale, turn (deg),
+  // opacity.
+  static const List<(double, double, double, double, double)> _keys = [
+    (0, 1000, 0.7, 0, 1),
+    (0.5, 440, 1.15, 0, 1),
+    (0.68, 400, 1, -14, 1),
+    (0.82, 400, 1, 14, 1),
+    (0.95, 400, 1.3, 0, 1),
+    (1, 400, 1.6, 0, 0),
+  ];
+
+  @override
+  FunDepth get depth => FunDepth.above;
+
+  @override
+  bool isDone(double t) => t >= duration;
+
+  @override
+  void paint(Canvas canvas, Size size, double t) {
+    final image = this.image;
+    if (image == null) return;
+    final k = (t / duration).clamp(0.0, 1.0);
+    var i = 0;
+    while (i < _keys.length - 2 && k > _keys[i + 1].$1) {
+      i++;
+    }
+    final a = _keys[i];
+    final b = _keys[i + 1];
+    var u = ((k - a.$1) / (b.$1 - a.$1)).clamp(0.0, 1.0);
+    if (i == 0) u = Curves.easeOutCubic.transform(u); // the springy rise
+    double lerp(double x, double y) => x + (y - x) * u;
+    final rise = lerp(a.$2, b.$2);
+    final scale = lerp(a.$3, b.$3);
+    final turn = lerp(a.$4, b.$4) * math.pi / 180;
+    final opacity = lerp(a.$5, b.$5);
+    if (opacity <= 0) return;
+    final y = (rise + side / 2) * screen.height / 915;
+    _paint.color = Color.fromRGBO(255, 255, 255, opacity);
+    canvas
+      ..save()
+      ..translate(screen.width / 2, y)
+      ..rotate(turn)
+      ..scale(scale)
+      ..drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: side, height: side),
+        _paint,
+      )
+      ..restore();
+  }
+
+  /// Where it bursts, in layer coordinates.
+  static Offset burstPoint(Size screen) =>
+      Offset(screen.width / 2, (400 + side / 2) * screen.height / 915);
+}
+
+/// One balloon of a cleared list: it rises from below the screen with a sway and pops
+/// near the top (the pop itself is separate effects at its end).
+class BalloonEffect extends FunEffect {
+  BalloonEffect({
+    required this.left,
+    required this.top,
+    required this.color,
+    required this.duration,
+    required this.sway,
+    required this.screen,
+  });
+
+  /// Where its 44 x 100 box ends up: left edge (before the sway) and top.
+  final double left, top;
+  final Color color;
+
+  /// Seconds of flight, and the sway's reach in px.
+  final double duration, sway;
+  final Size screen;
+  final Paint _fill = Paint()..isAntiAlias = true;
+
+  static final Paint _string = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.4
+    ..color = const Color(0xFF9A94B0);
+  static final Path _knot = Path()
+    ..moveTo(22, 54)
+    ..lineTo(18, 61)
+    ..lineTo(26, 61)
+    ..close();
+  static final Path _stringPath = Path()
+    ..moveTo(22, 61)
+    ..cubicTo(14, 69, 30, 75, 22, 83)
+    ..cubicTo(14, 91, 30, 93, 22, 99);
+
+  /// The horizontal offset of the sway at progress [p].
+  static double swayAt(double sway, double p) =>
+      p < 0.5 ? sway * p / 0.5 : sway - 2 * sway * (p - 0.5) / 0.5;
+
+  /// The centre of the balloon's body when it pops.
+  Offset get popPoint => Offset(left + swayAt(sway, 1) + 22, top + 26);
+
+  @override
+  FunDepth get depth => FunDepth.above;
+
+  @override
+  bool isDone(double t) => t >= duration;
+
+  @override
+  void paint(Canvas canvas, Size size, double t) {
+    final p = Curves.easeOut.transform((t / duration).clamp(0.0, 1.0));
+    final start = screen.height + 65;
+    final y = start + (top - start) * p;
+    final x = left + swayAt(sway, p);
+    canvas
+      ..save()
+      ..translate(x, y)
+      ..drawPath(_knot, _fill..color = color)
+      ..drawPath(_stringPath, _string)
+      ..drawOval(const Rect.fromLTWH(0, -1, 44, 54), _fill..color = color)
+      ..save()
+      ..translate(13, 15)
+      ..rotate(25 * math.pi / 180)
+      ..drawOval(
+        const Rect.fromLTWH(-5, -8, 10, 16),
+        _fill..color = const Color(0x8CFFFFFF),
+      )
+      ..restore()
+      ..restore();
   }
 }
 
-/// The big message of a cleared list: a card springs in with a check badge on its top
-/// edge, then a title and a line.
-class CardEffect extends FunEffect {
-  CardEffect({
+/// A cleared list's big line and a smaller one, centred: they pop in, hold and fade.
+class ClearedTextEffect extends FunEffect {
+  ClearedTextEffect({
     required String title,
-    required String subtitle,
-    required this.color,
-    required this.checkColor,
-    required this.surface,
+    required String line,
     required TextStyle titleStyle,
-    required TextStyle subtitleStyle,
+    required TextStyle lineStyle,
     required this.center,
-    this.hold = 1.9,
-    this.calm = false,
-    this.textScaler = TextScaler.noScaling,
-    double maxWidth = 320,
+    this.duration = 3.4,
+    TextScaler textScaler = TextScaler.noScaling,
+    double maxWidth = 340,
   }) : _title = TextPainter(
          text: TextSpan(text: title, style: titleStyle),
          textDirection: TextDirection.ltr,
@@ -599,166 +710,22 @@ class CardEffect extends FunEffect {
          maxLines: 2,
          textScaler: textScaler,
        )..layout(maxWidth: maxWidth),
-       _subtitle = TextPainter(
-         text: TextSpan(text: subtitle, style: subtitleStyle),
+       _line = TextPainter(
+         text: TextSpan(text: line, style: lineStyle),
          textDirection: TextDirection.ltr,
          textAlign: TextAlign.center,
          maxLines: 2,
          textScaler: textScaler,
        )..layout(maxWidth: maxWidth);
 
-  /// The badge's colour (the list's) and its check mark's.
-  final Color color, checkColor;
-
-  /// The card's colour.
-  final Color surface;
-
-  /// The middle of the card and badge together.
   final Offset center;
+  final double duration;
+  final TextPainter _title, _line;
 
-  /// Seconds fully shown.
-  final double hold;
-
-  /// Fade only: no spring, no badge pop.
-  final bool calm;
-  final TextScaler textScaler;
-  final TextPainter _title, _subtitle;
-  final Paint _paint = Paint()..isAntiAlias = true;
-  final Paint _mark = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
-  static const double _badge = 72;
-  static const double _in = 0.5;
-  static const double _out = 0.45;
+  static const Curve _pop = Cubic(0.34, 1.56, 0.64, 1);
 
   @override
-  FunDepth get depth => FunDepth.above;
-
-  @override
-  bool isDone(double t) => t >= _in + hold + _out;
-
-  @override
-  void paint(Canvas canvas, Size size, double t) {
-    double phase(double start, double length) =>
-        ((t - start) / length).clamp(0.0, 1.0);
-    final out = phase(_in + hold, _out);
-    final fade = 1 - Curves.easeIn.transform(out);
-    if (fade <= 0) return;
-
-    final cardIn = calm
-        ? Curves.easeOut.transform(phase(0, 0.25))
-        : Curves.easeOutBack.transform(phase(0, 0.36));
-    final cardAlpha = Curves.easeOut.transform(phase(0, calm ? 0.25 : 0.18));
-    final badgeIn = calm ? 1.0 : Curves.elasticOut.transform(phase(0.08, 0.7));
-    final textIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.16, 0.35));
-    final subIn = Curves.easeOutCubic.transform(phase(calm ? 0 : 0.26, 0.35));
-
-    const padX = 28.0;
-    final double width = (math.max(_title.width, _subtitle.width) + padX * 2)
-        .clamp(240.0, math.max(240.0, size.width - 32));
-    final height = _badge / 2 + 18 + _title.height + 6 + _subtitle.height + 26;
-    final top = center.dy - (height + _badge / 2) / 2 + _badge / 2;
-    final card = Rect.fromLTWH(center.dx - width / 2, top, width, height);
-
-    canvas.save();
-    final scale = calm ? 1.0 : 0.9 + 0.1 * cardIn;
-    final lift = calm ? 0.0 : 12 * Curves.easeIn.transform(out);
-    canvas
-      ..translate(center.dx, center.dy - lift)
-      ..scale(scale)
-      ..translate(-center.dx, -center.dy);
-
-    final alpha = cardAlpha * fade;
-    final rrect = RRect.fromRectAndRadius(card, const Radius.circular(28));
-    canvas.drawRRect(
-      rrect.shift(const Offset(0, 10)),
-      _paint
-        ..color = const Color(0xFF000000).withValues(alpha: 0.14 * alpha)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
-    );
-    _paint.maskFilter = null;
-    canvas.drawRRect(
-      rrect,
-      _paint..color = surface.withValues(alpha: surface.a * alpha),
-    );
-
-    final badgeCenter = Offset(center.dx, top);
-    final r = _badge / 2 * badgeIn;
-    if (r > 0.5) {
-      canvas.drawCircle(
-        badgeCenter.translate(0, 6),
-        r,
-        _paint
-          ..color = color.withValues(alpha: 0.4 * alpha)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
-      );
-      _paint.maskFilter = null;
-      canvas.drawCircle(
-        badgeCenter,
-        r + 5,
-        _paint..color = surface.withValues(alpha: alpha),
-      );
-      canvas.drawCircle(
-        badgeCenter,
-        r,
-        _paint..color = color.withValues(alpha: alpha),
-      );
-      final mark = Path()
-        ..moveTo(badgeCenter.dx - r * 0.42, badgeCenter.dy + r * 0.02)
-        ..lineTo(badgeCenter.dx - r * 0.12, badgeCenter.dy + r * 0.32)
-        ..lineTo(badgeCenter.dx + r * 0.46, badgeCenter.dy - r * 0.3);
-      final draw = calm ? 1.0 : Curves.easeOutQuart.transform(phase(0.2, 0.3));
-      _mark
-        ..strokeWidth = r * 0.17
-        ..color = checkColor.withValues(alpha: alpha);
-      for (final metric in mark.computeMetrics()) {
-        canvas.drawPath(metric.extractPath(0, metric.length * draw), _mark);
-      }
-    }
-
-    void text(TextPainter painter, double y, double appear) {
-      final a = appear * alpha;
-      if (a <= 0) return;
-      final at = Offset(
-        center.dx - painter.width / 2,
-        y + (calm ? 0 : 10 * (1 - appear)),
-      );
-      canvas.saveLayer(
-        (at & painter.size).inflate(4),
-        Paint()..color = Color.fromRGBO(0, 0, 0, a),
-      );
-      painter.paint(canvas, at);
-      canvas.restore();
-    }
-
-    final titleY = top + _badge / 2 + 18;
-    text(_title, titleY, textIn);
-    text(_subtitle, titleY + _title.height + 6, subIn);
-    canvas.restore();
-  }
-
-  @override
-  void dispose() {
-    _title.dispose();
-    _subtitle.dispose();
-  }
-}
-
-/// A soft flash of colour at a point, the first beat of a burst.
-class GlowEffect extends FunEffect {
-  GlowEffect({
-    required this.center,
-    required this.color,
-    this.radius = 44,
-    this.opacity = 0.3,
-    this.duration = 0.28,
-  });
-
-  final Offset center;
-  final Color color;
-  final double radius, opacity, duration;
+  FunDepth get depth => FunDepth.top;
 
   @override
   bool isDone(double t) => t >= duration;
@@ -766,19 +733,48 @@ class GlowEffect extends FunEffect {
   @override
   void paint(Canvas canvas, Size size, double t) {
     final k = (t / duration).clamp(0.0, 1.0);
-    final r = radius * (0.35 + 0.65 * Curves.easeOutCubic.transform(k));
-    final a = opacity * (1 - Curves.easeIn.transform(k));
-    if (a <= 0 || r <= 0) return;
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            color.withValues(alpha: a),
-            color.withValues(alpha: 0),
-          ],
-        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    final double alpha;
+    final double scale;
+    if (k < 0.15) {
+      alpha = Curves.easeOut.transform(k / 0.15);
+      scale = 0.6 + 0.4 * _pop.transform(k / 0.15);
+    } else if (k < 0.85) {
+      alpha = 1;
+      scale = 1;
+    } else {
+      alpha = 1 - Curves.easeIn.transform((k - 0.85) / 0.15);
+      scale = 1;
+    }
+    if (alpha <= 0) return;
+    const gap = 6.0;
+    final height = _title.height + gap + _line.height;
+    final width = math.max(_title.width, _line.width);
+    final box = Rect.fromCenter(
+      center: Offset.zero,
+      width: width,
+      height: height,
     );
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(scale)
+      ..saveLayer(
+        box.inflate(40),
+        Paint()..color = Color.fromRGBO(0, 0, 0, alpha),
+      );
+    _title.paint(canvas, Offset(-_title.width / 2, box.top));
+    _line.paint(
+      canvas,
+      Offset(-_line.width / 2, box.top + _title.height + gap),
+    );
+    canvas
+      ..restore()
+      ..restore();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _line.dispose();
   }
 }

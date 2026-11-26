@@ -80,6 +80,25 @@ void main() {
       );
     });
 
+    test('a staggered burst waits, then appears', () {
+      final system = ParticleSystem(random: math.Random(6));
+      system.emit(
+        const BurstSpec(
+          count: 1,
+          shapes: {ParticleShape.blob: 1},
+          delay: (0.3, 0.3),
+        ),
+        origin: const Offset(50, 50),
+      );
+      final blob = system.particles.single;
+      final x = blob.x;
+      system.update(0.2);
+      expect(blob.isWaiting, isTrue);
+      expect(blob.x, x);
+      system.update(0.2);
+      expect(blob.isWaiting, isFalse);
+    });
+
     test('twinkles grow and shrink in place', () {
       final system = ParticleSystem(random: math.Random(5));
       system.emit(
@@ -119,16 +138,19 @@ void main() {
       }
     });
 
-    test('chime steps map to their files and clamp', () {
+    test('pop steps map to their files and clamp', () {
       expect(
-        AssetFunSounds.assetFor(FunSound.chime, step: 3),
-        'assets/sounds/chime_3.wav',
+        AssetFunSounds.assetFor(FunSound.pop, step: 3),
+        'assets/sounds/pop_3.wav',
       );
       expect(
-        AssetFunSounds.assetFor(FunSound.chime, step: 12),
-        'assets/sounds/chime_8.wav',
+        AssetFunSounds.assetFor(FunSound.pop, step: 12),
+        'assets/sounds/pop_8.wav',
       );
-      expect(AssetFunSounds.assetFor(FunSound.pop), 'assets/sounds/pop.wav');
+      expect(
+        AssetFunSounds.assetFor(FunSound.squish),
+        'assets/sounds/squish.wav',
+      );
     });
 
     test('decodeWav reads 16-bit PCM and rejects the rest', () {

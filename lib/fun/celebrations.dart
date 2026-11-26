@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'combo.dart';
 import 'fun_engine.dart';
 import 'fun_haptics.dart';
 import 'fun_settings.dart';
@@ -44,12 +45,31 @@ abstract class Celebrations {
     required Color color,
   });
 
-  /// The finger went down on a task's check box: a tiny tick and click before the real
-  /// thing. `TadaCheck(onPressDown: ...)` reports it.
+  /// [taskCompleted] with the list's [emoji] ('' for none), which look B mixes into its
+  /// fountain. The default ignores the emoji and calls [taskCompleted], so fakes that only
+  /// override that keep working.
+  void taskCompletedWithEmoji(
+    BuildContext context, {
+    required Offset origin,
+    required Color color,
+    required String emoji,
+    required int doneToday,
+    required int streakDays,
+  }) => taskCompleted(
+    context,
+    origin: origin,
+    color: color,
+    doneToday: doneToday,
+    streakDays: streakDays,
+  );
+
+  /// The finger went down on a task's check box: the bubble's squish sound and a light
+  /// buzz before the real thing. `TadaCheck(onPressDown: ...)` reports it.
   void checkPressed(BuildContext context, {required Offset origin}) {}
 
-  /// The line chosen for the last [taskCompleted] or [listCleared], such as "Nice." or
-  /// "×3 · On a roll!", for a snackbar; null before the first. Read it right after the call.
+  /// The line chosen for the last [taskCompleted] or [listCleared], such as "Yay! 🎉" or
+  /// "Triple! 🔥"; null before the first. Read it right after the call. (In look B the
+  /// sticker shows it; the screens don't need it.)
   String? get lastMessage => null;
 }
 
@@ -89,5 +109,6 @@ final celebrationsProvider = Provider<Celebrations>((ref) {
     style: () => ref.read(celebrationStyleProvider),
     sounds: ref.watch(funSoundsProvider),
     haptics: ref.watch(funHapticsProvider),
+    onComboStep: (step) => ref.read(comboStepProvider.notifier).set(step),
   );
 });

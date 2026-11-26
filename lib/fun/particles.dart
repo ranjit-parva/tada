@@ -20,8 +20,14 @@ enum ParticleShape {
   /// A small square that never spins, like a pixel.
   square,
 
-  /// One of [BurstSpec.emoji], about 2.4 times [BurstSpec.size] across.
+  /// One of [BurstSpec.emoji], [BurstSpec.size] being its font size.
   emoji,
+
+  /// A round candy blob, [BurstSpec.size] across.
+  blob,
+
+  /// A rounded candy square, [BurstSpec.size] across, corners about 3 px.
+  roundedSquare,
 }
 
 /// A range to draw from uniformly: `(min, max)`.
@@ -59,6 +65,7 @@ class BurstSpec {
     this.flutter = 1,
     this.twinkle = false,
     this.blendMode = BlendMode.srcOver,
+    this.delay = (0.0, 0.0),
   });
 
   /// How many particles.
@@ -118,6 +125,9 @@ class BurstSpec {
   /// How particles blend with what is under them; [BlendMode.plus] glows on dark pages.
   final BlendMode blendMode;
 
+  /// Seconds each particle waits before it appears (a staggered rain).
+  final Span delay;
+
   /// A copy with some fields replaced.
   BurstSpec copyWith({
     int? count,
@@ -139,6 +149,7 @@ class BurstSpec {
     double? flutter,
     bool? twinkle,
     BlendMode? blendMode,
+    Span? delay,
   }) => BurstSpec(
     count: count ?? this.count,
     shapes: shapes ?? this.shapes,
@@ -159,6 +170,7 @@ class BurstSpec {
     flutter: flutter ?? this.flutter,
     twinkle: twinkle ?? this.twinkle,
     blendMode: blendMode ?? this.blendMode,
+    delay: delay ?? this.delay,
   );
 }
 
@@ -220,6 +232,9 @@ class Particle {
 
   double get _t => (age / life).clamp(0.0, 1.0);
 
+  /// Whether it is still waiting to appear.
+  bool get isWaiting => age < 0;
+
   /// The current scale: pops in, holds, then shrinks while fading (or twinkles).
   double get scale {
     final t = _t;
@@ -272,7 +287,9 @@ class ParticleSystem {
     ParticleShape.star: 1,
     ParticleShape.spark: 0.3,
     ParticleShape.square: 0.6,
-    ParticleShape.emoji: 2.4,
+    ParticleShape.emoji: 1,
+    ParticleShape.blob: 1,
+    ParticleShape.roundedSquare: 1,
   };
 
   static final Path _unitStar = () {
@@ -359,7 +376,10 @@ class ParticleSystem {
           y: start.dy,
           vx: math.cos(angle) * speed,
           vy: math.sin(angle) * speed,
-          angle: spins ? _random.nextDouble() * 2 * math.pi : 0,
+          // Emoji start upright; everything else at a random angle.
+          angle: spins && shape != ParticleShape.emoji
+              ? _random.nextDouble() * 2 * math.pi
+              : 0,
           spin: spins ? (_random.nextDouble() * 2 - 1) * spec.spin : 0,
           life: _pick(spec.life),
           size: size * _sizeFactor[shape]!,
@@ -378,7 +398,7 @@ class ParticleSystem {
               (6 + _random.nextDouble() * 8) * (_random.nextBool() ? 1 : -1),
           phase: _random.nextDouble() * 2 * math.pi,
           image: image,
-        ),
+        )..age = -_pick(spec.delay),
       );
     }
     return n;
@@ -388,6 +408,10 @@ class ParticleSystem {
   void update(double dt) {
     if (dt <= 0) return;
     for (final p in particles) {
+      if (p.age < 0) {
+        p.age += dt; // still waiting for its turn
+        continue;
+      }
       final damp = math.exp(-p.drag * dt);
       p.vx *= damp;
       p.vy = p.vy * damp + p.gravity * dt;
@@ -407,6 +431,7 @@ class ParticleSystem {
   /// Paints every live particle.
   void paint(Canvas canvas) {
     for (final p in particles) {
+      if (p.age < 0) continue;
       final s = p.scale;
       final a = p.opacity;
       if (s <= 0.02 || a <= 0.02) continue;
@@ -478,6 +503,24 @@ class ParticleSystem {
             Rect.fromCenter(center: Offset(x, y), width: side, height: side),
             _fill,
           );
+        case ParticleShape.blob:
+          _fill.color = color;
+          canvas.drawCircle(Offset(p.x, p.y), p.size * 0.5 * s, _fill);
+        case ParticleShape.roundedSquare:
+          _fill.color = color;
+          final side = p.size * s;
+          canvas
+            ..save()
+            ..translate(p.x, p.y)
+            ..rotate(p.angle)
+            ..drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset.zero, width: side, height: side),
+                Radius.circular(side * 0.375),
+              ),
+              _fill,
+            )
+            ..restore();
         case ParticleShape.emoji:
           final image = p.image;
           if (image == null) continue;
@@ -488,7 +531,7 @@ class ParticleSystem {
           canvas
             ..save()
             ..translate(p.x, p.y)
-            ..rotate(p.angle * 0.25)
+            ..rotate(p.angle)
             ..drawImageRect(
               image,
               Rect.fromLTWH(
@@ -539,18 +582,23 @@ class EmojiCache {
 
   final Map<String, ui.Image> _images = {};
 
-  /// The picture of [emoji] at [devicePixelRatio], drawn on first use.
-  ui.Image? imageFor(String emoji, double devicePixelRatio) {
+  /// The picture of [emoji] at [devicePixelRatio], drawn on first use, [size] logical
+  /// pixels square (particles use the default; the jackpot's creature a bigger one).
+  ui.Image? imageFor(
+    String emoji,
+    double devicePixelRatio, {
+    double size = drawSize,
+  }) {
     final dpr = devicePixelRatio.clamp(1.0, 4.0);
-    final key = '$emoji@${dpr.toStringAsFixed(1)}';
+    final key = '$emoji@${dpr.toStringAsFixed(1)}x${size.round()}';
     final cached = _images[key];
     if (cached != null) return cached;
     try {
-      final px = (drawSize * dpr).ceil();
+      final px = (size * dpr).ceil();
       final painter = TextPainter(
         text: TextSpan(
           text: emoji,
-          style: TextStyle(fontSize: drawSize * dpr * 0.8, height: 1),
+          style: TextStyle(fontSize: size * dpr * 0.8, height: 1),
         ),
         textDirection: TextDirection.ltr,
       )..layout();

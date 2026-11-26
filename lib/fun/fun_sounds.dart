@@ -3,33 +3,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'sound_backend_io.dart'
     if (dart.library.js_interop) 'sound_backend_web.dart';
 
-/// The celebration sounds, rendered by `tool/make_sounds.py` into `assets/sounds/`.
+/// The celebration sounds (look B), rendered by `tool/make_sounds.py` into
+/// `assets/sounds/` from the prototype's recipes.
 enum FunSound {
-  /// Finger down on a check box.
-  tick,
+  /// Finger down on a check box: the bubble squishes.
+  squish,
 
-  /// The check's tactile pop.
+  /// The tick: a bubbly pop with a click and a blip; its `step` (1..8) is the combo step,
+  /// transposed 0 2 4 5 7 9 11 12 semitones. Balloons pop on these too.
   pop,
 
-  /// The reward chime; its `step` (1..8) is the combo step, rising in pitch.
-  chime,
+  /// The day's first tick lights the streak.
+  streak,
 
   /// A task unticked.
   undo,
 
-  /// The day's first completion lights the streak.
-  streak,
+  /// The jackpot's toy piano.
+  pinata,
 
-  /// The rare jackpot.
-  jackpot,
+  /// The jackpot's sparkle as the piñata bursts.
+  sparkle,
 
-  /// A list cleared: the "ta-da!".
-  cleared,
+  /// The party toot as the balloons of a cleared list launch.
+  toot,
 }
 
 /// Plays [FunSound]s. Fire and forget: never throws, never waits.
 abstract class FunSounds {
-  /// Plays [sound] at [volume] (0..1); [step] picks the chime's pitch.
+  /// Plays [sound] at [volume] (0..1); [step] picks the pop's pitch.
   void play(FunSound sound, {int step = 1, double volume = 1});
 
   /// Starts loading every sound, so the first plays without delay.
@@ -47,24 +49,23 @@ class SilentFunSounds extends FunSounds {
 
 /// Plays the sound files: Web Audio in the browser, low-latency `audioplayers` on Android.
 class AssetFunSounds extends FunSounds {
-  /// How many chime steps exist (`chime_1.wav` to `chime_8.wav`).
-  static const int chimeSteps = 8;
+  /// How many pop steps exist (`pop_1.wav` to `pop_8.wav`).
+  static const int popSteps = 8;
 
   final SoundBackend _backend = SoundBackend();
   bool _preloaded = false;
 
   /// The asset path of [sound] at [step].
   static String assetFor(FunSound sound, {int step = 1}) =>
-      sound == FunSound.chime
-      ? 'assets/sounds/chime_${step.clamp(1, chimeSteps)}.wav'
+      sound == FunSound.pop
+      ? 'assets/sounds/pop_${step.clamp(1, popSteps)}.wav'
       : 'assets/sounds/${sound.name}.wav';
 
   /// Every sound file.
   static List<String> get allAssets => [
     for (final sound in FunSound.values)
-      if (sound == FunSound.chime)
-        for (var step = 1; step <= chimeSteps; step++)
-          assetFor(sound, step: step)
+      if (sound == FunSound.pop)
+        for (var step = 1; step <= popSteps; step++) assetFor(sound, step: step)
       else
         assetFor(sound),
   ];
@@ -74,10 +75,7 @@ class AssetFunSounds extends FunSounds {
     if (_preloaded) return;
     _preloaded = true;
     for (final asset in allAssets) {
-      final short =
-          asset.contains('chime') ||
-          asset.endsWith('tick.wav') ||
-          asset.endsWith('pop.wav');
+      final short = asset.contains('pop_') || asset.endsWith('squish.wav');
       _backend.load(asset, voices: short ? 2 : 1).ignore();
     }
   }

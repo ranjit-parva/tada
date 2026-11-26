@@ -68,6 +68,7 @@ import 'package:tada/state/providers.dart';  // providers
 - `main.dart` awaits `openDeviceRepository()` before the first frame, then overrides `repositoryProvider` with it. If device storage can't open, the app still starts on memory and `repository.savesToDevice` is false (worth a warning on screen).
 - The repository keeps everything in memory: reads are instant, changes return their result at once and are saved in the background, in order. `await repository.whenSaved()` waits for the disk.
 - Browser storage belongs to one origin, so Ranjit's data lives at `127.0.0.1:4321` only; each worker's port has its own (empty) data.
+- One window at a time: the data is loaded once at start, so a second tab on the same origin doesn't see the first one's changes until it reloads (its own changes are still saved).
 - `schemaVersion` (in `models.dart`) is stamped in every record (`v`) and in `meta`. To change a stored shape, bump it and read the old shape in `fromJson` or `TadaRepository._prepare`.
 - Real-browser check: `test/data/reload_check/run.sh` builds a small page that opens storage exactly like `main.dart`, then loads it in headless Chrome three times in one throwaway profile (a load, a reload, a browser restart); each load must find exactly what the previous one saved. About a minute; uses port 4331.
 

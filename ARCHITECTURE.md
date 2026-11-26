@@ -9,6 +9,7 @@ One Flutter codebase runs in Chrome on Ranjit's Mac now (at phone size, 412x915)
 - Flutter 3.50.1 (Dart 3.14) from Homebrew, at `/opt/homebrew/share/flutter`; analytics are off.
 - Material comes from the `material_ui` package: `import 'package:material_ui/material_ui.dart';`. `package:flutter/material.dart` is deprecated in this Flutter and the analyzer flags it. Cupertino likewise: `package:cupertino_ui/cupertino_ui.dart`. `package:flutter/widgets.dart` is fine.
 - State: `flutter_riverpod` 3 with plain providers, no code generation.
+- Storage: `sembast`, in IndexedDB in a browser (`sembast_web`) and in one file on Android (`sembast` io, folder from `path_provider`). Why, and the API on top: Data API below.
 - Every package must support web and Android (check the platform badges on pub.dev).
 - Android and macOS builds need the Android SDK and Xcode, which aren't installed yet (T7 asks Ranjit first). Build and check for the web.
 
@@ -50,6 +51,120 @@ final celebrationsProvider = Provider<Celebrations>((ref) => const NoopCelebrati
 - Calls are fire-and-forget and never throw. Read what you need from `context` synchronously (for example `Overlay.of(context)`): the task's row may be gone a frame later.
 - Either side may add members, additively, each with a default body in `Celebrations` so implementations keep compiling.
 - In tests: `ProviderScope(overrides: [celebrationsProvider.overrideWithValue(fake)], child: ...)`.
+
+## Data API
+
+T3 `core` owns `lib/data/` (plain Dart: models, storage, repository, quick-add parser, stats) and `lib/state/providers.dart` (Riverpod over it). Screens import two files and never touch storage:
+
+```dart
+import 'package:tada/data/data.dart';        // types: Task, TaskList, LocalDate, Stats, ...
+import 'package:tada/state/providers.dart';  // providers
+```
+
+### Storage
+
+`sembast` keeps every record as the model's JSON, keyed by its id, in four stores: `lists`, `tasks`, `log` (completions) and `meta` (schema version, first-run stamp). Why sembast: it's pure Dart with no code generation and no native setup; the same API runs on IndexedDB in Chrome (`sembast_web`) and on a single compacting file on Android; a change to several records (a completion writes the task, its next occurrence and a log entry) is one transaction; and it has an in-memory factory for tests. `hive_ce` was the alternative: no transactions across boxes, and `hive_ce_flutter` now pulls in native build hooks (`native_toolchain_c`). `path_provider` (no web badge) is only imported on Android, through the conditional import in `lib/data/device_store.dart`; the web build never sees it.
+
+- `main.dart` awaits `openDeviceRepository()` before the first frame, then overrides `repositoryProvider` with it. If device storage can't open, the app still starts on memory and `repository.savesToDevice` is false (worth a warning on screen).
+- The repository keeps everything in memory: reads are instant, changes return their result at once and are saved in the background, in order. `await repository.whenSaved()` waits for the disk.
+- Browser storage belongs to one origin, so Ranjit's data lives at `127.0.0.1:4321` only; each worker's port has its own (empty) data.
+- `schemaVersion` (in `models.dart`) is stamped in every record (`v`) and in `meta`. To change a stored shape, bump it and read the old shape in `fromJson` or `TadaRepository._prepare`.
+- Real-browser check: `test/data/reload_check/run.sh` builds a small page that opens storage exactly like `main.dart`, then loads it in headless Chrome three times in one throwaway profile (a load, a reload, a browser restart); each load must find exactly what the previous one saved. About a minute; uses port 4331.
+
+### Providers (`lib/state/providers.dart`)
+
+| Provider | Gives | Notes |
+| --- | --- | --- |
+| `repositoryProvider` | `TadaRepository` | call its methods to change things; default: in memory, seeded |
+| `listsProvider` | `List<ListSummary>` | every list with `openCount` and `doneCount`, in order; never empty |
+| `listProvider(listId)` | `TaskList?` | null once deleted |
+| `listTasksProvider(listId)` | `ListTasks` | `open` in the user's order (new on top), `completed` newest first |
+| `taskProvider(taskId)` | `Task?` | for a details sheet; null once deleted |
+| `todayProvider` | `TodayView` | `overdue` then `dueToday`, from every list; `all`, `count` |
+| `statsProvider` | `Stats` | `doneToday`, `streakDays`, `bestStreak`, `totalDone` |
+| `quickAddParserProvider` | `QuickAddParser` | `.parse(text)`; knows today and the lists for `#name` |
+| `todayDateProvider` | `LocalDate` | today; moves on at midnight, so Today and stats roll over |
+| `clockProvider` | `Clock` | override with `FakeClock` in tests |
+| `tadaDataProvider` | `TadaData` | everything at once; prefer the slices above |
+
+Watch providers in `build` (`ref.watch(listsProvider)`); call the repository in callbacks (`ref.read(repositoryProvider).addTask(...)`). After a change, `ref.read` of any provider already returns the new value.
+
+### Repository (`TadaRepository`)
+
+Every change returns at once. Ids that don't exist throw `ArgumentError`, except where noted.
+
+| Method | Does |
+| --- | --- |
+| `createList(name, {emoji, color})` | adds a list at the end; without a colour, the first unused one |
+| `updateList(id, {name, emoji, color})` | renames, or changes the emoji ('' for none) or colour |
+| `reorderLists(ids)` | puts lists in this order (unnamed ones keep theirs, after) |
+| `deleteList(id)` → `Removed` | deletes a list with its tasks; `StateError` on the last list (`canDeleteList`) |
+| `addTask(listId:, title:, {notes, dueDate, dueTime, repeat})` | adds a task at the top of the list |
+| `addQuickAdd(parsed, listId:)` | adds what the parser understood, into its `#list` or `listId` |
+| `updateTask(task)` | saves an edit made with `task.copyWith(...)`; a new `listId` moves it to that list's top |
+| `moveTask(taskId, toListId)` | moves a task to the top of another list |
+| `reorderTasks(listId, openTaskIds)` | sets the order of a list's open tasks, for example after a drag |
+| `deleteTask(id)` → `Removed` | deletes a task (its completions stay in the stats); unknown id: empty |
+| `clearCompleted(listId)` → `Removed` | deletes the list's finished tasks |
+| `restore(removed)` | undoes any of the three deletes exactly |
+| `complete(taskId)` → `CompletionResult?` | ticks off; logs it; adds the next occurrence of a repeat; null if already done |
+| `uncomplete(taskId)` → `Task?` | undoes `complete` exactly, removing the next occurrence it added; null if open |
+| `data`, `changes`, `savesToDevice`, `whenSaved()` | the current `TadaData`, a stream of them, storage state |
+
+`CompletionResult` has `task` (now done), `list`, `next` (the next occurrence, or null), `listCleared` (no open tasks left in the list; a next occurrence counts as open), `doneToday` and `streakDays` (both after this completion) and the full `stats`.
+
+### Model rules
+
+- `Task`: `id`, `listId`, `title`, `notes`, `dueDate` (`LocalDate`: a calendar day, no time zone), `dueTime` (minutes after midnight, 1050 is 17:30, only with a date; `formatMinutes` or Flutter's `TimeOfDay` to show it), `repeat` (`Repeat.none/daily/weekly/monthly/yearly`), `done`, `doneAt`, `order`, `createdAt`, `updatedAt`. `copyWith` clears nullable fields with flags: `copyWith(clearDueDate: true)`.
+- `TaskList`: `id`, `name`, `emoji`, `color` (`ListColor`: violet, blue, teal, green, yellow, orange, red, pink; T4 maps each to real colours; stored by name), `order`, `createdAt`.
+- There is always at least one list. New tasks go on top. Ids are time plus random, base 36, and sort by creation.
+- Repeats: completing makes a new open task with the next due date (due plus one interval, rolled forward until after today; no due date counts from today). Monthly keeps the day, clamped to short months and back to the 31st after; yearly keeps 29 February for leap years.
+- Stats come from the completion log: completing adds an entry, uncompleting removes it, deleting a task keeps it. `streakDays` counts days in a row ending today, or yesterday while nothing is done yet today.
+- First run adds "✨ My Tasks" (three tasks that teach the app, the first due today) and "🛒 Groceries" (two items), once.
+
+### Quick add
+
+`ref.read(quickAddParserProvider).parse(text)` returns a `QuickAdd`: `title` (with the understood words removed), `dueDate`, `dueTime`, `repeat`, `list`, and `matches` (kind plus start and end offsets in `text`) to highlight what was understood as you type. It understands today, tonight, tomorrow (tmrw, tmr), weekdays and their short forms, this/next fri, next week, this weekend, in 3 days / 2 weeks / 1 month, on the 5th, dec 5, 5 dec, 12/5 (month/day), 5pm, 5:30 pm, 17:30, at 5, noon, tomorrow morning, this evening, daily, every day, weekly, every monday, monthly, yearly, and `#list` (case-insensitive; a unique start of the name works too). It's conservative so titles like "Read Friday Night Lights" survive: dates and times are read only from the end of the text (plus today/tonight/tomorrow at the very start), each kind once, and words like "evening" need a date before them. The full rules are on `QuickAddParser` in `lib/data/quick_add.dart`; `test/data/quick_add_test.dart` has over 90 examples.
+
+### Example: ticking a task off
+
+```dart
+void tick(BuildContext context, WidgetRef ref, Task task, Offset origin, Color color) {
+  final result = ref.read(repositoryProvider).complete(task.id);
+  if (result == null) return; // already done, or gone
+  final celebrations = ref.read(celebrationsProvider);
+  celebrations.taskCompleted(context,
+      origin: origin, color: color, // color: the theme's colour for result.list.color
+      doneToday: result.doneToday, streakDays: result.streakDays);
+  if (result.listCleared) {
+    celebrations.listCleared(context, listName: result.list.name, color: color);
+  }
+}
+
+void untick(BuildContext context, WidgetRef ref, Task task, Offset origin) {
+  if (ref.read(repositoryProvider).uncomplete(task.id) != null) {
+    ref.read(celebrationsProvider).taskUncompleted(context, origin: origin);
+  }
+}
+```
+
+Undo a delete: keep the `Removed` that `deleteTask` returns and call `repository.restore(removed)` from the snack bar's Undo.
+
+### Testing with data
+
+Without overrides, `repositoryProvider` is an in-memory repository with the starter lists, so `ProviderScope(child: TadaApp())` works in widget tests. Pin the date with a fake clock, or bring your own repository:
+
+```dart
+final clock = FakeClock(DateTime(2026, 11, 26, 10, 30));
+ProviderScope(
+  overrides: [
+    clockProvider.overrideWithValue(clock),
+    // or your own data:
+    // repositoryProvider.overrideWithValue(TadaRepository.inMemory(clock: clock, seed: false)),
+  ],
+  child: const TadaApp(),
+);
+```
 
 ## Run
 

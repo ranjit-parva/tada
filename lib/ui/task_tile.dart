@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,17 +13,19 @@ import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
 import 'package:tada/ui/chips.dart';
+import 'package:tada/ui/task_card.dart';
 import 'package:tada/ui/task_details_sheet.dart';
 
 /// One task: its check, its title (struck through when done), one line of notes and its
-/// chips. Tap opens the details; swipe either way deletes (with Undo); a long press drags
-/// it when [reorderIndex] is set.
+/// chips, as a flat row or a card ([RowStyle]). Tap opens the details; swipe either way
+/// deletes (with Undo); a long press drags it when [reorderIndex] is set. When [leaving]
+/// turns true it goes away as the look says ([TadaMotion]) and its gap closes.
 class TaskTile extends ConsumerStatefulWidget {
   const TaskTile({
     super.key,
     required this.task,
     required this.list,
-    this.showList = false,
+    this.inToday = false,
     this.leaving = false,
     this.reorderIndex,
     this.divider = true,
@@ -29,13 +33,13 @@ class TaskTile extends ConsumerStatefulWidget {
 
   final Task task;
 
-  /// The task's list (its paint, and the chip in Today).
+  /// The task's list (its paint, and its marker in Today).
   final TaskList? list;
 
-  /// Show the list as a chip (in Today).
-  final bool showList;
+  /// Shown in Today: mark which list the task is from.
+  final bool inToday;
 
-  /// The row is collapsing out (a finished task moving to Completed).
+  /// The row is leaving (a finished task moving to Completed).
   final bool leaving;
 
   /// The row's index in a reorderable list, or null when it can't be dragged.
@@ -50,13 +54,11 @@ class TaskTile extends ConsumerStatefulWidget {
 
 class _TaskTileState extends ConsumerState<TaskTile>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _exit = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 300),
-  );
-  late final Animation<double> _remaining = ReverseAnimation(
-    CurvedAnimation(parent: _exit, curve: Curves.easeInOutCubic),
-  );
+  late final AnimationController _exit = AnimationController(vsync: this);
+
+  /// The part of [_exit] spent going away (the rest closes the gap).
+  double _awayShare = 0;
+  Curve _awayCurve = Curves.easeInBack;
 
   @override
   void initState() {
@@ -75,7 +77,15 @@ class _TaskTileState extends ConsumerState<TaskTile>
 
   void _leave() {
     if (!mounted) return;
-    _exit.duration = context.tada.motion.exit;
+    final motion = context.tada.motion;
+    final calm = ref.read(funSettingsProvider).calmIn(context);
+    final away = calm ? Duration.zero : motion.exitAway;
+    final total = away + motion.exit;
+    _awayShare = total == Duration.zero
+        ? 0
+        : away.inMicroseconds / total.inMicroseconds;
+    _awayCurve = motion.exitAwayCurve;
+    _exit.duration = total;
     _exit.forward();
   }
 
@@ -89,7 +99,7 @@ class _TaskTileState extends ConsumerState<TaskTile>
   Widget build(BuildContext context) {
     final tada = context.tada;
     final c = tada.colors;
-    final shape = tada.shape;
+    final look = tada.look;
     final task = widget.task;
     final list = widget.list;
     final paint = tada.paint(list?.color ?? ListColor.violet);
@@ -97,169 +107,389 @@ class _TaskTileState extends ConsumerState<TaskTile>
     final today = ref.watch(todayDateProvider);
     // Null in the dragged copy of the row, which lives in the overlay.
     final actions = TaskActions.maybeOf(context);
-    final card = tada.look.rows == RowStyle.card;
+    final card = look.rows == RowStyle.card;
+    final markerEmoji =
+        widget.inToday &&
+        look.todayListMarker == TodayListMarker.emoji &&
+        (list?.emoji.isNotEmpty ?? false);
 
     final chips = taskChips(
       context,
       task,
       today: today,
-      showList: widget.showList ? list : null,
+      paint: paint,
+      showList: widget.inToday && !markerEmoji ? list : null,
     );
-    final titleTop = (shape.rowMinHeight - 22) / 2;
 
-    Widget content = Row(
+    final check = TadaCheck(
+      value: task.done,
+      color: paint.base,
+      idleColor: look.checkIdleUsesList ? paint.base : c.checkIdle,
+      checkColor: paint.onBase,
+      size: tada.shape.checkSize,
+      tapTargetSize: 44,
+      strokeWidth: tada.shape.checkStroke,
+      cornerRadius: tada.shape.checkCornerRadius,
+      calm: calm,
+      semanticLabel: task.title,
+      onPressDown: (origin) =>
+          ref.read(celebrationsProvider).checkPressed(context, origin: origin),
+      onChanged: (done, origin) {
+        if (actions == null) return;
+        done
+            ? actions.complete(task, origin)
+            : actions.uncomplete(task, origin);
+      },
+    );
+
+    final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: shape.hairlineInset,
-          height: shape.rowMinHeight,
-          child: Center(
-            child: TadaCheck(
-              value: task.done,
-              color: paint.base,
-              idleColor: c.checkIdle,
-              checkColor: paint.onBase,
-              size: shape.checkSize,
-              strokeWidth: shape.checkStroke,
-              cornerRadius: shape.checkCornerRadius,
-              calm: calm,
-              semanticLabel: task.title,
-              onPressDown: (origin) => ref
-                  .read(celebrationsProvider)
-                  .checkPressed(context, origin: origin),
-              onChanged: (done, origin) {
-                if (actions == null) return;
-                done
-                    ? actions.complete(task, origin)
-                    : actions.uncomplete(task, origin);
-              },
+        StrikeText(
+          task.title,
+          struck: task.done,
+          style: tada.text.taskTitleStyle.copyWith(color: c.ink),
+          struckColor: c.ink3,
+          lineColor: look.strikeTint == null
+              ? c.ink3
+              : paint.base.withValues(alpha: look.strikeTint),
+          thickness: look.strikeThickness,
+          maxLines: 2,
+          calm: calm,
+        ),
+        if (task.notes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              task.notes.replaceAll('\n', ' '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tada.text.notesStyle.copyWith(
+                color: task.done ? c.ink3 : c.ink2,
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: titleTop,
-              bottom: chips.isEmpty && task.notes.isEmpty ? titleTop : 14,
-              right: 16,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                StrikeText(
-                  task.title,
-                  struck: task.done,
-                  style: tada.text.taskTitleStyle.copyWith(color: c.ink),
-                  struckColor: c.ink3,
-                  lineColor: c.ink3,
-                  maxLines: 2,
-                  calm: calm,
-                ),
-                if (task.notes.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      task.notes.replaceAll('\n', ' '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tada.text.notesStyle.copyWith(
-                        color: task.done ? c.ink3 : c.ink2,
-                      ),
-                    ),
-                  ),
-                if (chips.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Opacity(
-                      opacity: task.done ? 0.6 : 1,
-                      child: Wrap(spacing: 6, runSpacing: 6, children: chips),
-                    ),
-                  ),
-              ],
+        if (chips.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: card ? 5 : 6),
+            child: Opacity(
+              opacity: task.done ? 0.6 : 1,
+              child: Wrap(spacing: 6, runSpacing: 6, children: chips),
             ),
           ),
-        ),
       ],
     );
 
-    content = Material(
+    final Widget content;
+    if (card) {
+      content = _cardContent(
+        tada,
+        check,
+        text,
+        markerEmoji ? list!.emoji : null,
+      );
+    } else {
+      content = _flatContent(tada, check, text, chips.isNotEmpty);
+    }
+
+    Widget tile = Material(
       type: MaterialType.transparency,
       child: InkWell(
         onTap: actions == null
             ? null
             : () => showTaskDetails(context, actions, task.id),
+        borderRadius: card ? BorderRadius.circular(tada.shape.rowRadius) : null,
         child: content,
       ),
     );
 
     if (card) {
-      content = Container(
-        margin: EdgeInsets.symmetric(
-          horizontal: shape.rowInset,
-          vertical: shape.rowGap / 2,
+      tile = jellyCard(
+        done: task.done,
+        tint: paint.base,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(tada.shape.rowRadius),
+            boxShadow: tada.cardShadows(paint),
+          ),
+          child: tile,
         ),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(shape.rowRadius),
-          boxShadow: [
-            BoxShadow(
-              color: c.shadow,
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
+      );
+      tile = Padding(
+        padding: EdgeInsets.fromLTRB(
+          tada.shape.rowInset,
+          0,
+          tada.shape.rowInset,
+          tada.shape.rowGap,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: content,
+        child: tile,
       );
     } else if (widget.divider) {
-      content = DecoratedBox(
+      tile = DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: _Hairline(c.line, shape.hairlineInset),
-        child: content,
+        decoration: _Hairline(c.line, tada.shape.hairlineInset),
+        child: tile,
       );
     }
 
     if (widget.reorderIndex != null) {
-      content = ReorderableDelayedDragStartListener(
+      tile = ReorderableDelayedDragStartListener(
         index: widget.reorderIndex!,
-        child: content,
+        child: tile,
       );
     }
 
-    content = Dismissible(
+    tile = Dismissible(
       key: ValueKey('dismiss-${task.id}'),
-      background: _SwipeBackground(alignment: Alignment.centerLeft),
-      secondaryBackground: _SwipeBackground(alignment: Alignment.centerRight),
+      background: _SwipeBackground(alignment: Alignment.centerLeft, card: card),
+      secondaryBackground: _SwipeBackground(
+        alignment: Alignment.centerRight,
+        card: card,
+      ),
       onDismissed: (_) => actions?.delete(task),
-      child: content,
+      child: tile,
     );
 
-    return SizeTransition(
-      sizeFactor: _remaining,
-      alignment: Alignment.topCenter,
-      child: FadeTransition(opacity: _remaining, child: content),
+    return AnimatedBuilder(
+      animation: _exit,
+      child: tile,
+      builder: (context, child) {
+        final t = _exit.value;
+        final share = _awayShare;
+        final away = share <= 0
+            ? 0.0
+            : _awayCurve.transform((t / share).clamp(0.0, 1.0));
+        final close = share >= 1
+            ? 0.0
+            : Curves.easeInOutCubic.transform(
+                ((t - share) / (1 - share)).clamp(0.0, 1.0),
+              );
+        final motion = tada.motion;
+        final opacity = share > 0 ? 1 - away : 1 - close;
+        Widget out = Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
+        if (share > 0 && away != 0) {
+          out = Transform.translate(
+            offset: Offset(0, motion.exitDrop * away),
+            child: Transform.scale(
+              scale: lerpDouble(1, motion.exitScale, away)!,
+              child: out,
+            ),
+          );
+        }
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1 - close,
+            child: out,
+          ),
+        );
+      },
+    );
+  }
+
+  /// A card: padding, the check and the text centred against each other, and in Today the
+  /// list's emoji at the right.
+  Widget _cardContent(
+    TadaTheme tada,
+    Widget check,
+    Widget text,
+    String? emoji,
+  ) {
+    final shape = tada.shape;
+    // The check's tap target (44) reaches into the padding around the visible circle.
+    final spill = (44 - shape.checkSize) / 2;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: (shape.rowPadding - spill).clamp(0.0, 99.0),
+        vertical: (shape.rowPadding - spill).clamp(0.0, 99.0),
+      ),
+      child: Row(
+        children: [
+          SizedBox.square(dimension: 44, child: Center(child: check)),
+          SizedBox(width: (shape.rowContentGap - spill).clamp(0.0, 99.0)),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: spill),
+              child: text,
+            ),
+          ),
+          if (emoji != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(emoji, style: const TextStyle(fontSize: 20)),
+            ),
+          SizedBox(width: spill),
+        ],
+      ),
+    );
+  }
+
+  /// A flat row: the check in a column as wide as the hairline's inset, the text's first
+  /// line level with the check.
+  Widget _flatContent(
+    TadaTheme tada,
+    Widget check,
+    Widget text,
+    bool hasChips,
+  ) {
+    final shape = tada.shape;
+    final titleTop = (shape.rowMinHeight - 22) / 2;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: shape.hairlineInset,
+          height: shape.rowMinHeight,
+          child: Center(child: check),
+        ),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: titleTop,
+              bottom: !hasChips && widget.task.notes.isEmpty ? titleTop : 14,
+              right: 16,
+            ),
+            child: text,
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// The red strip a swiped row uncovers.
+/// A finished task in Completed, as a small card with its check (look B's compact rows).
+class DoneTile extends ConsumerWidget {
+  const DoneTile({
+    super.key,
+    required this.task,
+    required this.list,
+    this.inToday = false,
+  });
+
+  final Task task;
+  final TaskList? list;
+  final bool inToday;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tada = context.tada;
+    final c = tada.colors;
+    final shape = tada.shape;
+    final paint = tada.paint(list?.color ?? ListColor.violet);
+    final calm = ref.watch(funSettingsProvider.select((s) => s.calm));
+    final actions = TaskActions.maybeOf(context);
+    return Dismissible(
+      key: ValueKey('dismiss-${task.id}'),
+      background: const _SwipeBackground(
+        alignment: Alignment.centerLeft,
+        card: true,
+      ),
+      secondaryBackground: const _SwipeBackground(
+        alignment: Alignment.centerRight,
+        card: true,
+      ),
+      onDismissed: (_) => actions?.delete(task),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(shape.rowInset, 0, shape.rowInset, 6),
+        child: Opacity(
+          opacity: 0.8,
+          child: Material(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(shape.doneRowRadius),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(shape.doneRowRadius),
+              onTap: actions == null
+                  ? null
+                  : () => showTaskDetails(context, actions, task.id),
+              child: SizedBox(
+                height: shape.doneRowHeight,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 4),
+                    TadaCheck(
+                      value: true,
+                      color: paint.base,
+                      idleColor: paint.base,
+                      checkColor: paint.onBase,
+                      size: 20,
+                      tapTargetSize: 40,
+                      strokeWidth: 2,
+                      calm: calm,
+                      semanticLabel: task.title,
+                      onChanged: (done, origin) {
+                        if (!done) actions?.uncomplete(task, origin);
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        task.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tada.text.body(
+                          TextStyle(
+                            fontSize: 14,
+                            height: 20 / 14,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (inToday && (list?.emoji.isNotEmpty ?? false))
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          list!.emoji,
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                      ),
+                    const SizedBox(width: 14),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a swiped row uncovers: the danger tint and a bin.
 class _SwipeBackground extends StatelessWidget {
-  const _SwipeBackground({required this.alignment});
+  const _SwipeBackground({required this.alignment, this.card = false});
 
   final Alignment alignment;
+  final bool card;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.tada.colors;
-    return ColoredBox(
-      color: c.dangerFill,
-      child: Align(
-        alignment: alignment,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Icon(Icons.delete_outline_rounded, color: c.danger),
+    final tada = context.tada;
+    final c = tada.colors;
+    final strip = Align(
+      alignment: alignment,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Icon(Icons.delete_outline_rounded, color: c.danger),
+      ),
+    );
+    if (!card) return ColoredBox(color: c.dangerFill, child: strip);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tada.shape.rowInset,
+        0,
+        tada.shape.rowInset,
+        tada.shape.rowGap,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.dangerFill,
+          borderRadius: BorderRadius.circular(tada.shape.rowRadius),
         ),
+        child: strip,
       ),
     );
   }

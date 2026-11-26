@@ -17,9 +17,8 @@ const _first = 'Tap the circle to finish me 🎉';
 const _second = 'Swipe me away to delete';
 const _third = "Add one: try 'water plants tomorrow 9am'";
 
-Finder _checkOf(String title) => find.descendant(
-  of: find.widgetWithText(TaskTile, title),
-  matching: find.byType(TadaCheck),
+Finder _checkOf(String title) => find.byWidgetPredicate(
+  (widget) => widget is TadaCheck && widget.semanticLabel == title,
 );
 
 Finder _tab(String id) => find.byKey(ValueKey('tab-$id'));
@@ -49,7 +48,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const ValueKey('quick-chip-date')), findsOneWidget);
-      expect(find.text('Tomorrow, 9:00 AM'), findsOneWidget);
+      expect(find.text('Tomorrow 9 am'), findsOneWidget);
       expect(find.byKey(const ValueKey('quick-chip-repeat')), findsOneWidget);
 
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -117,7 +116,8 @@ void main() {
         expect(app.data.task(id)!.done, isTrue);
         expect(app.celebrations.calls, ['completed 1 1']);
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.text('Nice.'), findsOneWidget);
+        // The fun line is the engine's sticker; the snackbar names the task.
+        expect(find.text('Done: $_first'), findsOneWidget);
         expect(find.text('Undo'), findsOneWidget);
 
         // The row stays put while the check and strike play...
@@ -175,7 +175,7 @@ void main() {
       }
       expect(app.celebrations.calls.last, 'cleared My Tasks');
       await app.settle();
-      expect(find.text('All done here. Nice work.'), findsOneWidget);
+      expect(find.text('All done! 🎈'), findsOneWidget);
       expect(find.text('Completed (3)'), findsOneWidget);
     });
 
@@ -187,7 +187,7 @@ void main() {
 
       await tester.tap(find.text('Completed (1)'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(TaskTile, _second), findsOneWidget);
+      expect(find.widgetWithText(DoneTile, _second), findsOneWidget);
 
       await tester.tap(_checkOf(_second));
       await tester.pumpAndSettle();
@@ -348,7 +348,7 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey('header-title'))).data,
         'Work',
       );
-      expect(find.text('Nothing here yet. Add a task below.'), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsOneWidget);
       await app.settle();
     });
 

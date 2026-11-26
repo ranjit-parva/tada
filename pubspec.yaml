@@ -68,6 +68,16 @@ flutter:
   assets:
     - assets/sounds/
 
+  # Look B (Pop) type, variable fonts from github.com/google/fonts (OFL; licences next to
+  # them). Set `fontVariations: [FontVariation('wght', w)]` next to `fontWeight` (T4 `screens`).
+  fonts:
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/fredoka/Fredoka.ttf
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/nunito/Nunito.ttf
+
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
 

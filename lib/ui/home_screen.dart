@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,8 +23,23 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with SingleTickerProviderStateMixin {
   late final TaskActions _actions = TaskActions(context, ref);
+
+  /// The page's hue sweep (look B's ×5 combo), and the key that keeps the page's state
+  /// while the sweep's colour filter wraps it.
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+  final GlobalKey _pageKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -35,45 +52,105 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final tada = context.tada;
     final c = tada.colors;
-    var background = c.bg;
-    if (tada.look.pageFollowsList) {
-      final view = ref.watch(currentViewProvider);
-      final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
-      if (list != null) {
-        background = Color.alphaBlend(
-          tada.paint(list.color).base.withValues(alpha: c.isDark ? 0.12 : 0.10),
-          c.bg,
-        );
-      }
-    }
+    final view = ref.watch(currentViewProvider);
+    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
+    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+
+    // The page follows the list: a tint (light) or a glow from the top (dark).
+    final decoration = BoxDecoration(
+      color: tada.page(paint),
+      gradient: c.pageGlow <= 0
+          ? null
+          : LinearGradient(
+              begin: Alignment.topCenter,
+              end: const Alignment(0, -0.2),
+              colors: [
+                Color.alphaBlend(
+                  paint.base.withValues(alpha: c.pageGlow),
+                  c.bg,
+                ),
+                c.bg,
+              ],
+            ),
+    );
+
+    ref.listen(hueSweepProvider, (_, _) => _sweep.forward(from: 0));
 
     return TaskActionsScope(
       actions: _actions,
       child: Scaffold(
-        backgroundColor: background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              const HomeHeader(),
-              const ListSwitcher(),
-              Expanded(
-                child: Stack(
+        backgroundColor: Colors.transparent,
+        body: AnimatedBuilder(
+          animation: _sweep,
+          builder: (context, page) => _sweep.isAnimating
+              ? ColorFiltered(
+                  colorFilter: ColorFilter.matrix(
+                    hueRotation(_sweep.value * 2 * math.pi),
+                  ),
+                  child: page,
+                )
+              : page!,
+          child: KeyedSubtree(
+            key: _pageKey,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              decoration: decoration,
+              child: SafeArea(
+                child: Column(
                   children: [
-                    const Positioned.fill(child: TaskListView()),
-                    Positioned(
-                      left: tada.shape.barMargin,
-                      right: tada.shape.barMargin,
-                      bottom: 6,
-                      child: const SnackHost(),
+                    const HomeHeader(),
+                    const ListSwitcher(),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          const Positioned.fill(child: TaskListView()),
+                          Positioned(
+                            left: tada.shape.barMargin,
+                            right: tada.shape.barMargin,
+                            bottom: 6,
+                            child: const SnackHost(),
+                          ),
+                        ],
+                      ),
                     ),
+                    const QuickAddBar(),
                   ],
                 ),
               ),
-              const QuickAddBar(),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A colour matrix that turns hues by [radians] and keeps luminance.
+List<double> hueRotation(double radians) {
+  final cos = math.cos(radians);
+  final sin = math.sin(radians);
+  const r = 0.213, g = 0.715, b = 0.072;
+  return [
+    r + cos * (1 - r) - sin * r,
+    g - cos * g - sin * g,
+    b - cos * b + sin * (1 - b),
+    0,
+    0,
+    r - cos * r + sin * 0.143,
+    g + cos * (1 - g) + sin * 0.140,
+    b - cos * b - sin * 0.283,
+    0,
+    0,
+    r - cos * r - sin * (1 - r),
+    g - cos * g + sin * g,
+    b + cos * (1 - b) + sin * b,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
 }

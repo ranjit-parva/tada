@@ -331,7 +331,7 @@ class _Section extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: children),
+          Wrap(spacing: 6, runSpacing: 8, children: children),
         ],
       ),
     );
@@ -380,7 +380,7 @@ class _Choice extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(tada.shape.chipRadius + 2),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

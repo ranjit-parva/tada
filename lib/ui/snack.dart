@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_theme.dart';
+import 'package:tada/ui/ui_state.dart';
 
 /// One snackbar message, with an optional action such as Undo.
 @immutable
@@ -96,16 +98,58 @@ class _SnackHostState extends ConsumerState<SnackHost>
     if (message == null) return const SizedBox.shrink();
     final tada = context.tada;
     final c = tada.colors;
-    final textStyle = tada.text.inputStyle.copyWith(
-      color: c.snackText,
-      fontSize: 14,
-      height: 20 / 14,
-    );
+    final shape = tada.shape;
+    final view = ref.watch(currentViewProvider);
+    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
+    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final filled = tada.look.filledSnackAction;
+    final textStyle = tada.text.snackStyle.copyWith(color: c.snackText);
     final curve = CurvedAnimation(
       parent: _show,
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
+    void act() {
+      ref.read(snackProvider.notifier).hide(message.id);
+      message.onAction?.call();
+    }
+
+    final Widget? action = message.action == null
+        ? null
+        : filled
+        ? Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: act,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: paint.base,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  message.action!,
+                  style: tada.text.snackActionStyle.copyWith(
+                    color: paint.onBase,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: c.snackActionColor,
+              textStyle: tada.text.snackActionStyle,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            onPressed: act,
+            child: Text(message.action!),
+          );
+
     return AnimatedBuilder(
       animation: curve,
       builder: (context, child) => _show.value == 0
@@ -125,42 +169,25 @@ class _SnackHostState extends ConsumerState<SnackHost>
           color: c.snackFill,
           elevation: 6,
           shadowColor: Colors.black.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(tada.shape.snackRadius),
+          borderRadius: BorderRadius.circular(shape.snackRadius),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: BoxConstraints(minHeight: shape.snackHeight),
             child: Padding(
               padding: EdgeInsets.only(
-                left: 16,
-                right: message.action == null ? 16 : 4,
+                left: filled ? 20 : 16,
+                right: message.action == null ? 16 : (filled ? 8 : 4),
               ),
               child: Row(
                 children: [
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        message.text,
-                        style: textStyle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    child: Text(
+                      message.text,
+                      style: textStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (message.action != null)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: c.snackActionColor,
-                        textStyle: textStyle.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                      ),
-                      onPressed: () {
-                        ref.read(snackProvider.notifier).hide(message.id);
-                        message.onAction?.call();
-                      },
-                      child: Text(message.action!),
-                    ),
+                  if (action != null) ...[const SizedBox(width: 8), action],
                 ],
               ),
             ),

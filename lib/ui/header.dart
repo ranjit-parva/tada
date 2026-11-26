@@ -6,9 +6,11 @@ import 'package:tada/fun/daily_ring.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/fun/streak_badge.dart';
 import 'package:tada/state/providers.dart';
+import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/theme/theme_mode.dart';
 import 'package:tada/ui/actions.dart';
+import 'package:tada/ui/bubble.dart';
 import 'package:tada/ui/list_editor_sheet.dart';
 import 'package:tada/ui/ui_state.dart';
 
@@ -40,6 +42,52 @@ class HomeHeader extends ConsumerWidget {
           tada.paint(data.list(entry.listId)?.color ?? ListColor.violet).base,
     ];
     final titleStyle = tada.text.listTitleStyle.copyWith(color: c.ink);
+
+    if (tada.look.header == HeaderStyle.bubble) {
+      final bubblePaint = paint ?? tada.todayPaint;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(shape.pagePadding - 4, 8, 4, 2),
+        child: Row(
+          children: [
+            DailyRing(
+              done: stats.doneToday,
+              goal: goal,
+              size: shape.ringSize,
+              strokeWidth: shape.ringStroke,
+              color: c.isDark ? bubblePaint.light : bubblePaint.deep,
+              trackColor: c.ringTrackColor,
+              segmented: false,
+              calm: calm,
+              child: Bubble(
+                size: shape.headerBubble,
+                color: bubblePaint.base,
+                child: Text(
+                  emoji,
+                  style: TextStyle(fontSize: shape.headerEmoji, height: 1.15),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                key: const ValueKey('header-title'),
+                style: titleStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            StreakBadge(
+              days: stats.streakDays,
+              lit: stats.doneToday > 0,
+              calm: calm,
+            ),
+            const HomeMenuButton(),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(shape.pagePadding, 14, 4, 6),

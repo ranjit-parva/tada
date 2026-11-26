@@ -186,3 +186,16 @@ final viewTasksProvider = Provider.family<ViewTasks, HomeView>((ref, view) {
     ],
   );
 });
+
+/// Bumps once per page hue sweep (look B, at a ×5 combo); the home screen plays one each
+/// time it changes.
+class HueSweepNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void sweep() => state++;
+}
+
+final hueSweepProvider = NotifierProvider<HueSweepNotifier, int>(
+  HueSweepNotifier.new,
+);

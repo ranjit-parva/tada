@@ -1,1 +1,1 @@
-Owner: T4 `screens`. Bundled font files; declare them under `flutter: fonts:` in pubspec.yaml.
+Owner: T4 `screens`. Bundled font files, declared under `flutter: fonts:` in pubspec.yaml: Fredoka and Nunito (look B, Pop), variable TTFs from github.com/google/fonts under the SIL Open Font License (each folder keeps its OFL.txt).

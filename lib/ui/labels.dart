@@ -64,3 +64,12 @@ String repeatLabel(Repeat repeat) => switch (repeat) {
 
 /// The Monday after this week: what "next week" means (as in quick add).
 LocalDate nextWeek(LocalDate today) => today.addDays(8 - today.weekday);
+
+/// A time as look B writes it: "5 pm", "5:30 pm".
+String compactTime(int minutes) {
+  final hour = minutes ~/ 60;
+  final minute = minutes % 60;
+  final h12 = hour % 12 == 0 ? 12 : hour % 12;
+  final mm = minute == 0 ? '' : ':${minute.toString().padLeft(2, '0')}';
+  return '$h12$mm ${hour < 12 ? 'am' : 'pm'}';
+}

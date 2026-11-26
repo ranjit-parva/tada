@@ -130,7 +130,7 @@ TadaRepository sampleRepository(FakeClock clock) {
     emoji: '🛒',
     color: ListColor.orange,
   );
-  final health = repo.createList('Health', emoji: '💪', color: ListColor.green);
+  final health = repo.createList('Health', emoji: '💪', color: ListColor.teal);
 
   final now = clock.time;
   for (var days = 4; days >= 1; days--) {

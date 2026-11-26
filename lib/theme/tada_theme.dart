@@ -30,6 +30,51 @@ class TadaTheme extends ThemeExtension<TadaTheme> {
   /// How the look paints [color].
   ListPaint paint(ListColor color) => paints[color] ?? paints.values.first;
 
+  /// Today's colour: the look's, or the accent.
+  ListPaint get todayPaint => look.todayPaint ?? ListPaint(colors.accent);
+
+  /// The page under [paint] (the current list's or Today's): tinted when the look says so.
+  Color page(ListPaint paint) => colors.pageTint <= 0
+      ? colors.bg
+      : Color.alphaBlend(
+          paint.base.withValues(alpha: colors.pageTint),
+          colors.bg,
+        );
+
+  /// A chip's fill for a task of [paint].
+  Color chipFill(ListPaint paint) => colors.chipTint == null
+      ? colors.chip
+      : Color.alphaBlend(
+          paint.base.withValues(alpha: colors.chipTint!),
+          colors.surface,
+        );
+
+  /// The shadow under a card or the quick-add bar of [paint].
+  List<BoxShadow> cardShadows(ListPaint paint) {
+    final tint = colors.shadowTint;
+    if (tint == null) {
+      return [
+        BoxShadow(
+          color: colors.shadow,
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+        ),
+      ];
+    }
+    return [
+      BoxShadow(
+        color: paint.base.withValues(alpha: tint),
+        blurRadius: 16,
+        offset: const Offset(0, 6),
+      ),
+      if (colors.shadowEdgeTint > 0)
+        BoxShadow(
+          color: paint.base.withValues(alpha: colors.shadowEdgeTint),
+          offset: const Offset(0, 2),
+        ),
+    ];
+  }
+
   @override
   TadaTheme copyWith({
     TadaLook? look,
@@ -210,14 +255,26 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
         disabledBackgroundColor: c.chip,
         disabledForegroundColor: c.ink3,
         minimumSize: const Size(64, 48),
-        textStyle: type.tabStyle.copyWith(fontSize: 15),
+        textStyle: type.display(
+          const TextStyle(
+            fontSize: 15,
+            height: 20 / 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         shape: const StadiumBorder(),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: c.accent,
-        textStyle: type.tabStyle,
+        textStyle: type.display(
+          const TextStyle(
+            fontSize: 15,
+            height: 20 / 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         shape: const StadiumBorder(),
       ),
     ),
@@ -247,7 +304,27 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
       thickness: WidgetStatePropertyAll(0),
     ),
   );
+  final text = theme.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
+  TextStyle? weighted(TextStyle? style) =>
+      style == null ? null : type.weighted(style);
   return theme.copyWith(
-    textTheme: theme.textTheme.apply(bodyColor: c.ink, displayColor: c.ink),
+    // Variable fonts show a weight only through their `wght` axis.
+    textTheme: text.copyWith(
+      displayLarge: weighted(text.displayLarge),
+      displayMedium: weighted(text.displayMedium),
+      displaySmall: weighted(text.displaySmall),
+      headlineLarge: weighted(text.headlineLarge),
+      headlineMedium: weighted(text.headlineMedium),
+      headlineSmall: weighted(text.headlineSmall),
+      titleLarge: weighted(text.titleLarge),
+      titleMedium: weighted(text.titleMedium),
+      titleSmall: weighted(text.titleSmall),
+      bodyLarge: weighted(text.bodyLarge),
+      bodyMedium: weighted(text.bodyMedium),
+      bodySmall: weighted(text.bodySmall),
+      labelLarge: weighted(text.labelLarge),
+      labelMedium: weighted(text.labelMedium),
+      labelSmall: weighted(text.labelSmall),
+    ),
   );
 }

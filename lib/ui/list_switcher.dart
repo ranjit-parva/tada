@@ -5,6 +5,7 @@ import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
+import 'package:tada/ui/bubble.dart';
 import 'package:tada/ui/list_editor_sheet.dart';
 import 'package:tada/ui/ui_state.dart';
 
@@ -21,6 +22,47 @@ class ListSwitcher extends ConsumerWidget {
     final lists = ref.watch(listsProvider);
     final view = ref.watch(currentViewProvider);
     final actions = TaskActions.of(context);
+
+    if (tada.look.switcher == SwitcherStyle.bubbles) {
+      final shape = tada.shape;
+      // Room for the active ring (a 3 px gap and a 3 px ring) and its 4% grow.
+      const ring = 6.0;
+      return SizedBox(
+        width: double.infinity,
+        height: shape.tabBubble + 2 * ring + 12,
+        child: _EdgeFade(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: shape.pagePadding - ring),
+            child: Row(
+              children: [
+                _BubbleTab(
+                  key: const ValueKey('tab-today'),
+                  name: 'Today',
+                  emoji: '☀️',
+                  paint: tada.todayPaint,
+                  selected: view.isToday,
+                  onTap: () => actions.showView(const HomeView.today()),
+                ),
+                for (final summary in lists)
+                  _BubbleTab(
+                    key: ValueKey('tab-${summary.list.id}'),
+                    name: summary.list.name,
+                    emoji: summary.list.emoji,
+                    paint: tada.paint(summary.list.color),
+                    selected: view.listId == summary.list.id,
+                    onTap: () =>
+                        actions.showView(HomeView.list(summary.list.id)),
+                    onLongPress: () =>
+                        showListEditor(context, actions, list: summary.list),
+                  ),
+                _NewListBubble(onTap: () => showListEditor(context, actions)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       width: double.infinity,
@@ -192,6 +234,153 @@ class _TabState extends State<_Tab> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One list as a round emoji bubble in its colour; the active one is ringed and a touch
+/// bigger. The name is only a tooltip and the screen-reader label (the header says it).
+class _BubbleTab extends StatefulWidget {
+  const _BubbleTab({
+    super.key,
+    required this.name,
+    required this.emoji,
+    required this.paint,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final String name;
+  final String emoji;
+  final ListPaint paint;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  State<_BubbleTab> createState() => _BubbleTabState();
+}
+
+class _BubbleTabState extends State<_BubbleTab> {
+  @override
+  void didUpdateWidget(_BubbleTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tada = context.tada;
+    final size = tada.shape.tabBubble;
+    final emoji = widget.emoji.isEmpty
+        ? (widget.name.isEmpty
+              ? '•'
+              : widget.name.characters.first.toUpperCase())
+        : widget.emoji;
+    return Padding(
+      padding: EdgeInsets.only(
+        right: (tada.shape.tabGap - 12).clamp(0.0, 99.0),
+      ),
+      child: Tooltip(
+        message: widget.name,
+        child: Semantics(
+          label: widget.name,
+          selected: widget.selected,
+          button: true,
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: AnimatedScale(
+              scale: widget.selected ? 1.04 : 1,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: size + 12,
+                height: size + 12,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: widget.selected
+                        ? widget.paint.base
+                        : widget.paint.base.withValues(alpha: 0),
+                    width: 3,
+                  ),
+                ),
+                child: Bubble(
+                  size: size,
+                  color: widget.paint.base,
+                  child: Text(
+                    emoji,
+                    style: TextStyle(
+                      fontSize: 22,
+                      height: 1.15,
+                      color: widget.paint.onBase,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "+" as a bubble at the end of the switcher: make a new list.
+class _NewListBubble extends StatelessWidget {
+  const _NewListBubble({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tada = context.tada;
+    final c = tada.colors;
+    final size = tada.shape.tabBubble;
+    return Tooltip(
+      message: 'New list',
+      child: Semantics(
+        label: 'New list',
+        button: true,
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('tab-new-list'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: size + 12,
+            child: Center(
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: c.surface,
+                  boxShadow: tada.cardShadows(tada.todayPaint),
+                ),
+                child: Icon(Icons.add_rounded, size: 24, color: c.ink2),
+              ),
+            ),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tada/data/data.dart';
 import 'package:tada/fun/celebrations.dart';
+import 'package:tada/fun/fun_engine.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_theme.dart';
@@ -52,12 +53,13 @@ class TaskActions {
     final tada = _context.tada;
     final calm = _ref.read(funSettingsProvider).calmIn(_context);
     final color = tada.paint(result.list.color).base;
+    final motion = tada.motion;
     _ref
         .read(heldTasksProvider.notifier)
         .hold(
           result.task,
-          hold: calm ? tada.motion.calmHold : tada.motion.hold,
-          exit: tada.motion.exit,
+          hold: calm ? motion.calmHold : motion.hold,
+          exit: calm ? motion.exit : motion.exitAway + motion.exit,
         );
 
     final celebrations = _celebrations;
@@ -69,6 +71,12 @@ class TaskActions {
       streakDays: result.streakDays,
     );
     final message = celebrations.lastMessage;
+    final step = celebrations is FunEngine
+        ? celebrations.lastMoment?.step
+        : null;
+    if (!calm && step != null && step == tada.look.hueSweepAtCombo) {
+      _ref.read(hueSweepProvider.notifier).sweep();
+    }
     // In Today the moment is an empty Today; in a list, an empty list.
     final inToday = view.isToday;
     if (inToday ? _ref.read(todayProvider).isEmpty : result.listCleared) {
@@ -78,8 +86,9 @@ class TaskActions {
         color: color,
       );
     }
+    // Where the fun line is a sticker by the row, the snackbar names the task instead.
     _completionSnacks[task.id] = _snack.show(
-      message ?? 'Done.',
+      tada.look.snackNamesTask ? 'Done: ${task.title}' : message ?? 'Done.',
       action: 'Undo',
       onAction: () => uncomplete(result.task, origin),
     );

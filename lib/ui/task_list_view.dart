@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:tada/data/data.dart';
 import 'package:tada/state/providers.dart';
+import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/task_tile.dart';
 import 'package:tada/ui/ui_state.dart';
@@ -31,7 +32,7 @@ class TaskListView extends ConsumerWidget {
           key: ValueKey(task.id),
           task: task,
           list: data.list(task.listId),
-          showList: view.isToday,
+          inToday: view.isToday,
           leaving: held[task.id]?.leaving ?? false,
           reorderIndex: reorderIndex,
           divider: divider,
@@ -40,7 +41,9 @@ class TaskListView extends ConsumerWidget {
     return CustomScrollView(
       key: PageStorageKey('tasks-${view.listId ?? 'today'}'),
       slivers: [
-        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        SliverToBoxAdapter(
+          child: SizedBox(height: tada.look.rows == RowStyle.card ? 8 : 4),
+        ),
         if (open.isEmpty)
           SliverToBoxAdapter(
             child: EmptyState(view: view, allDone: completed.isNotEmpty),
@@ -90,8 +93,14 @@ class TaskListView extends ConsumerWidget {
           if (completedOpen)
             SliverList.builder(
               itemCount: completed.length,
-              itemBuilder: (context, i) =>
-                  tile(completed[i], divider: i < completed.length - 1),
+              itemBuilder: (context, i) => tada.look.compactDone
+                  ? DoneTile(
+                      key: ValueKey(completed[i].id),
+                      task: completed[i],
+                      list: data.list(completed[i].listId),
+                      inToday: view.isToday,
+                    )
+                  : tile(completed[i], divider: i < completed.length - 1),
             ),
         ],
         // Room for the snackbar above the quick-add bar.
@@ -114,23 +123,45 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final tada = context.tada;
     final c = tada.colors;
-    final (emoji, line) = view.isToday
-        ? ('☀️', 'Nothing due today')
-        : allDone
-        ? ('🎉', 'All done here. Nice work.')
-        : ('🌱', 'Nothing here yet. Add a task below.');
+    final titleStyle = tada.text.emptyTitleStyle;
+    // A look with a big title says it in two lines; otherwise one.
+    final (emoji, title, line) = switch ((view.isToday, allDone)) {
+      (true, _) => ('☀️', 'Nothing due today', 'Enjoy it.'),
+      (false, true) => ('🎉', 'All done! 🎈', 'Treat yourself.'),
+      (false, false) => ('🌱', 'Nothing here yet', 'Add a task below.'),
+    };
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 88, 32, 48),
+      padding: const EdgeInsets.fromLTRB(32, 72, 32, 48),
       child: Column(
         children: [
-          Text(emoji, style: const TextStyle(fontSize: 44, height: 1.1)),
-          const SizedBox(height: 14),
           Text(
-            line,
-            key: const ValueKey('empty-state'),
-            textAlign: TextAlign.center,
-            style: tada.text.emptyStyle.copyWith(color: c.ink2),
+            emoji,
+            style: TextStyle(
+              fontSize: titleStyle == null ? 44 : 56,
+              height: 1.1,
+            ),
           ),
+          const SizedBox(height: 14),
+          if (titleStyle != null) ...[
+            Text(
+              title,
+              key: const ValueKey('empty-state'),
+              textAlign: TextAlign.center,
+              style: titleStyle.copyWith(color: c.ink),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              line,
+              textAlign: TextAlign.center,
+              style: tada.text.emptyStyle.copyWith(color: c.ink2),
+            ),
+          ] else
+            Text(
+              '$title. $line',
+              key: const ValueKey('empty-state'),
+              textAlign: TextAlign.center,
+              style: tada.text.emptyStyle.copyWith(color: c.ink2),
+            ),
         ],
       ),
     );
@@ -200,7 +231,9 @@ class _CompletedHeaderState extends State<CompletedHeader>
       child: InkWell(
         onTap: widget.onTap,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(tada.shape.pagePadding, 18, 16, 14),
+          padding: tada.look.rows == RowStyle.card
+              ? EdgeInsets.fromLTRB(tada.shape.rowInset + 8, 12, 16, 10)
+              : EdgeInsets.fromLTRB(tada.shape.pagePadding, 18, 16, 14),
           child: Align(
             alignment: Alignment.centerLeft,
             child: ScaleTransition(

@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:tada/data/data.dart';
 import 'package:tada/state/providers.dart';
+import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
+import 'package:tada/ui/bubble.dart';
 import 'package:tada/ui/chips.dart';
 import 'package:tada/ui/labels.dart';
 import 'package:tada/ui/ui_state.dart';
@@ -109,7 +111,13 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
     final view = ref.watch(currentViewProvider);
     final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
     final today = ref.watch(todayDateProvider);
-    final accent = list == null ? c.accent : tada.paint(list.color).textOn(c);
+    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final pill = tada.look.quickAdd == QuickAddStyle.trailingButton;
+    final accent = pill
+        ? paint.textOn(c)
+        : list == null
+        ? c.accent
+        : tada.paint(list.color).textOn(c);
     ref.watch(
       quickAddParserProvider,
     ); // re-highlight when the lists or the day change
@@ -139,10 +147,12 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(shape.barRadius),
-          border: c.isDark || !tada.look.raisedBar
-              ? Border.all(color: c.line)
-              : null,
-          boxShadow: c.isDark || !tada.look.raisedBar
+          border: pill || (!c.isDark && tada.look.raisedBar)
+              ? null
+              : Border.all(color: c.line),
+          boxShadow: pill
+              ? tada.cardShadows(paint)
+              : c.isDark || !tada.look.raisedBar
               ? null
               : [
                   BoxShadow(
@@ -175,22 +185,30 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
                 // Long text wraps (up to three lines); the icons stay on the last line.
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const SizedBox(width: 16),
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: (shape.barHeight - 22) / 2,
+                  if (pill)
+                    const SizedBox(width: 22)
+                  else ...[
+                    const SizedBox(width: 16),
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: (shape.barHeight - 22) / 2,
+                      ),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 22,
+                        color: focusNode.hasFocus ? accent : c.ink3,
+                      ),
                     ),
-                    child: Icon(
-                      Icons.add_rounded,
-                      size: 22,
-                      color: focusNode.hasFocus ? accent : c.ink3,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.symmetric(
-                        vertical: (shape.barHeight - 22) / 2,
+                        vertical:
+                            (shape.barHeight -
+                                (tada.text.input.fontSize ?? 16) *
+                                    (tada.text.input.height ?? 1.375)) /
+                            2,
                       ),
                       child: TextField(
                         key: const ValueKey('quick-add'),
@@ -218,40 +236,75 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
                       ),
                     ),
                   ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 140),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: hasText
-                        ? Padding(
-                            key: const ValueKey('send'),
-                            padding: EdgeInsets.only(
-                              right: 8,
-                              bottom: (shape.barHeight - 36) / 2,
-                            ),
-                            child: SizedBox.square(
-                              dimension: 36,
-                              child: IconButton.filled(
-                                tooltip: 'Add task',
-                                padding: EdgeInsets.zero,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: list == null
-                                      ? c.accent
-                                      : tada.paint(list.color).base,
-                                  foregroundColor: list == null
-                                      ? c.onAccent
-                                      : tada.paint(list.color).onBase,
-                                ),
-                                onPressed: _submit,
-                                icon: const Icon(
-                                  Icons.arrow_upward_rounded,
-                                  size: 20,
+                  if (pill)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        8,
+                        0,
+                        6,
+                        (shape.barHeight - shape.barButton) / 2,
+                      ),
+                      child: Semantics(
+                        button: true,
+                        label: 'Add task',
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          key: const ValueKey('quick-add-button'),
+                          onTap: hasText ? _submit : focusNode.requestFocus,
+                          child: Bubble(
+                            size: shape.barButton,
+                            color: paint.base,
+                            lipOpacity: 0.14,
+                            child: Text(
+                              '+',
+                              style: tada.text.display(
+                                TextStyle(
+                                  fontSize: 26,
+                                  height: 1.05,
+                                  fontWeight: FontWeight.w600,
+                                  color: paint.onBase,
                                 ),
                               ),
                             ),
-                          )
-                        : const SizedBox(key: ValueKey('no-send'), width: 16),
-                  ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 140),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: hasText
+                          ? Padding(
+                              key: const ValueKey('send'),
+                              padding: EdgeInsets.only(
+                                right: 8,
+                                bottom: (shape.barHeight - 36) / 2,
+                              ),
+                              child: SizedBox.square(
+                                dimension: 36,
+                                child: IconButton.filled(
+                                  tooltip: 'Add task',
+                                  padding: EdgeInsets.zero,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: list == null
+                                        ? c.accent
+                                        : tada.paint(list.color).base,
+                                    foregroundColor: list == null
+                                        ? c.onAccent
+                                        : tada.paint(list.color).onBase,
+                                  ),
+                                  onPressed: _submit,
+                                  icon: const Icon(
+                                    Icons.arrow_upward_rounded,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox(key: ValueKey('no-send'), width: 16),
+                    ),
                 ],
               ),
             ),
@@ -267,17 +320,19 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
     LocalDate today,
   ) {
     final tada = context.tada;
+    final view = ref.read(currentViewProvider);
+    final list = view.isToday ? null : ref.read(listProvider(view.listId!));
+    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
     return [
       if (parsed.dueDate != null)
         TaskChip(
           key: const ValueKey('quick-chip-date'),
-          label: parsed.dueTime == null
-              ? dueDateLabel(parsed.dueDate!, today)
-              : '${dueDateLabel(parsed.dueDate!, today)}, ${timeLabel(context, parsed.dueTime!)}',
+          label: dueChipLabel(context, parsed.dueDate!, parsed.dueTime, today),
           icon: parsed.dueTime == null
               ? Icons.calendar_today_rounded
               : Icons.schedule_rounded,
           emoji: dueEmoji(parsed.dueDate!, today),
+          paint: paint,
         ),
       if (parsed.repeat != Repeat.none)
         TaskChip(
@@ -285,6 +340,7 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
           label: repeatLabel(parsed.repeat),
           icon: Icons.repeat_rounded,
           emoji: '🔁',
+          paint: paint,
         ),
       if (parsed.list != null)
         TaskChip(

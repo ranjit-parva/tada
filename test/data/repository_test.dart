@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sembast/sembast_io.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:tada/data/clock.dart';
 import 'package:tada/data/local_date.dart';
@@ -460,6 +463,36 @@ void main() {
       expect(again.data.task(task.id)!.done, isTrue);
       expect(again.data.task(added.id)!.title, 'Tea 🍵');
       expect(again.data.stats(clock.today()).totalDone, 1);
+      await again.close();
+    });
+
+    test('a sembast file (as on Android) keeps everything across a reopen', () async {
+      // Under .dart_tool (gitignored) rather than the system temp folder.
+      final folder = Directory('.dart_tool/test_db')..createSync(recursive: true);
+      final dir = folder.createTempSync('tada');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/tada.db';
+
+      final repo = await TadaRepository.open(
+        SembastStore(await databaseFactoryIo.openDatabase(path)),
+        clock: clock,
+      );
+      final task = repo.addTask(
+        listId: repo.data.lists.first.id,
+        title: 'Bins 🗑️',
+        dueDate: d('2026-11-26'),
+        repeat: Repeat.weekly,
+      );
+      final next = repo.complete(task.id)!.next!;
+      await repo.close();
+
+      final again = await TadaRepository.open(
+        SembastStore(await databaseFactoryIo.openDatabase(path)),
+        clock: clock,
+      );
+      expect(again.data.tasks.toSet(), repo.data.tasks.toSet());
+      expect(again.data.task(next.id)!.dueDate, d('2026-12-03'));
+      expect(again.data.log, repo.data.log);
       await again.close();
     });
 

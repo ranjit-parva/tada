@@ -1,6 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'fun_engine.dart';
+import 'fun_haptics.dart';
+import 'fun_settings.dart';
+import 'fun_sounds.dart';
+import 'fun_style.dart';
+
 /// The contract between the screens (T4, `lib/ui/`), which call it, and the fun engine
 /// (T5, `lib/fun/`), which implements it.
 ///
@@ -37,6 +43,14 @@ abstract class Celebrations {
     required String listName,
     required Color color,
   });
+
+  /// The finger went down on a task's check box: a tiny tick and click before the real
+  /// thing. `TadaCheck(onPressDown: ...)` reports it.
+  void checkPressed(BuildContext context, {required Offset origin}) {}
+
+  /// The line chosen for the last [taskCompleted] or [listCleared], such as "Nice." or
+  /// "×3 · On a roll!", for a snackbar; null before the first. Read it right after the call.
+  String? get lastMessage => null;
 }
 
 /// Celebrates nothing: the default until T5's engine lands, and handy in tests.
@@ -63,9 +77,17 @@ class NoopCelebrations extends Celebrations {
   }) {}
 }
 
-/// The app's celebration engine. T5 makes it return the real one; widgets call
-/// `ref.read(celebrationsProvider).taskCompleted(...)`. Tests can swap it with
-/// `celebrationsProvider.overrideWithValue(...)` in a `ProviderScope`.
-final celebrationsProvider = Provider<Celebrations>(
-  (ref) => const NoopCelebrations(),
-);
+/// The app's celebration engine ([FunEngine]); widgets call
+/// `ref.read(celebrationsProvider).taskCompleted(...)`. Reading it once at startup preloads
+/// the sounds. Tests can swap it with `celebrationsProvider.overrideWithValue(...)` in a
+/// `ProviderScope`.
+final celebrationsProvider = Provider<Celebrations>((ref) {
+  // Keep the settings alive and loading from storage from the start.
+  ref.listen(funSettingsProvider, (_, _) {});
+  return FunEngine(
+    settings: () => ref.read(funSettingsProvider),
+    style: () => ref.read(celebrationStyleProvider),
+    sounds: ref.watch(funSoundsProvider),
+    haptics: ref.watch(funHapticsProvider),
+  );
+});

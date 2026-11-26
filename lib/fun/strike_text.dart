@@ -4,7 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:tada/fun/calm.dart';
 
-/// A task title whose strike line draws across it when the task is done.
+/// A task title whose strike line draws across it when the task is done: look B's marker
+/// strike, a 3 px round line placed like CSS `border-top: 3px; top: 54%` on every line.
 ///
 /// When [struck] turns true the line waits [delay] (so it follows the check), then draws
 /// from the start edge over [duration], line after line, while the text fades to
@@ -12,7 +13,13 @@ import 'package:tada/fun/calm.dart';
 /// in 120 ms instead. Building with `struck: true` shows it struck at once.
 ///
 /// ```dart
-/// StrikeText(task.title, struck: task.done, style: textTheme.bodyLarge)
+/// StrikeText(
+///   task.title,
+///   struck: task.done,
+///   style: titleStyle,
+///   struckColor: ink3,
+///   lineColor: list.color.withValues(alpha: 0.7),
+/// )
 /// ```
 class StrikeText extends StatefulWidget {
   /// Creates a title showing [text], struck through when [struck] is true.
@@ -24,9 +31,9 @@ class StrikeText extends StatefulWidget {
     this.struckColor,
     this.lineColor,
     this.thickness,
-    this.duration = const Duration(milliseconds: 240),
-    this.delay = const Duration(milliseconds: 120),
-    this.curve = Curves.easeInOutCubic,
+    this.duration = const Duration(milliseconds: 260),
+    this.delay = const Duration(milliseconds: 140),
+    this.curve = Curves.easeOutCubic,
     this.maxLines,
     this.overflow = TextOverflow.ellipsis,
     this.textAlign = TextAlign.start,
@@ -45,10 +52,11 @@ class StrikeText extends StatefulWidget {
   /// The text colour once struck; defaults to the text colour at 45%.
   final Color? struckColor;
 
-  /// The strike line's colour; defaults to [struckColor].
+  /// The strike line's colour; defaults to [struckColor]. Look B uses the list's colour
+  /// at 70%.
   final Color? lineColor;
 
-  /// The strike line's thickness; defaults to the font size / 11, between 1.2 and 2.5.
+  /// The strike line's thickness; defaults to 3.
   final double? thickness;
 
   /// How long the line takes to draw across the whole title.
@@ -84,10 +92,13 @@ class _StrikeTextState extends State<StrikeText>
   static const _retractTime = Duration(milliseconds: 160);
   static const _calmTime = Duration(milliseconds: 120);
 
-  late final AnimationController _controller = AnimationController(vsync: this)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _run = _Run.settled;
-    });
+  late final AnimationController _controller =
+      AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _run = _Run.settled;
+      });
 
   final _LineLayout _layout = _LineLayout();
   late bool _target = widget.struck;
@@ -148,7 +159,6 @@ class _StrikeTextState extends State<StrikeText>
     final style = defaults.style.merge(widget.style);
     final base = style.color ?? const Color(0xFF000000);
     final struck = widget.struckColor ?? base.withValues(alpha: base.a * 0.45);
-    final fontSize = style.fontSize ?? 14;
     final maxLines = widget.maxLines ?? defaults.maxLines;
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
@@ -173,8 +183,7 @@ class _StrikeTextState extends State<StrikeText>
             progress: progress,
             fade: _fade,
             color: widget.lineColor ?? struck,
-            thickness: widget.thickness ?? (fontSize / 11).clamp(1.2, 2.5),
-            lift: textScaler.scale(fontSize) * 0.28,
+            thickness: widget.thickness ?? 3,
           ),
           child: Text(
             widget.text,
@@ -278,7 +287,6 @@ class _StrikePainter extends CustomPainter {
     required this.fade,
     required this.color,
     required this.thickness,
-    required this.lift,
   });
 
   final _LineLayout layout;
@@ -288,8 +296,12 @@ class _StrikePainter extends CustomPainter {
   final Color color;
   final double thickness;
 
-  /// How far above each baseline the line sits: about the middle of the x-height.
-  final double lift;
+  /// Where a line's strike sits, like CSS `top: 54%` with a `border-top`: its top edge at
+  /// 54% of the line's box, so its centre half a [thickness] lower.
+  double _strikeY(ui.LineMetrics line) {
+    final top = line.baseline - line.ascent;
+    return top + 0.54 * (line.ascent + line.descent) + thickness / 2;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -307,7 +319,7 @@ class _StrikePainter extends CustomPainter {
     for (final line in lines) {
       if (left <= 0) break;
       final length = left < line.width ? left : line.width;
-      final y = line.baseline - lift;
+      final y = _strikeY(line);
       final start = rtl ? line.left + line.width : line.left;
       final end = rtl ? start - length : start + length;
       canvas.drawLine(Offset(start, y), Offset(end, y), paint);
@@ -321,6 +333,5 @@ class _StrikePainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.fade != fade ||
       oldDelegate.color != color ||
-      oldDelegate.thickness != thickness ||
-      oldDelegate.lift != lift;
+      oldDelegate.thickness != thickness;
 }

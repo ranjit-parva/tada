@@ -47,7 +47,7 @@ void main() {
       set(() => struck = true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      // Still waiting out the 120 ms delay: no line yet.
+      // Still waiting out the 140 ms delay: no line yet.
       expect(painted(tester), isNot(paints..line()));
       expect(tester.binding.hasScheduledFrame, isTrue);
       await tester.pump(const Duration(milliseconds: 150));
@@ -78,6 +78,47 @@ void main() {
     expect(tester.binding.transientCallbackCount, 0);
     expect(textColor(tester), _ink.withValues(alpha: 0.45));
     expect(painted(tester), paints..line());
+  });
+
+  testWidgets('B marker: 3 px round line, its top edge at 54% of the line', (
+    tester,
+  ) async {
+    const lineColor = Color(0xB37C5CFF);
+    await tester.pumpWidget(
+      _app(
+        const StrikeText(
+          'Buy oat milk',
+          struck: true,
+          style: _style,
+          lineColor: lineColor,
+        ),
+      ),
+    );
+    // The style the widget lays out with: the ambient one merged with its own.
+    final style = DefaultTextStyle.of(tester.element(strike)).style
+        .merge(_style);
+    final metrics = (TextPainter(
+      text: TextSpan(text: 'Buy oat milk', style: style),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 200)).computeLineMetrics().single;
+    final top = metrics.baseline - metrics.ascent;
+    final y = top + 0.54 * (metrics.ascent + metrics.descent) + 1.5;
+    expect(
+      painted(tester),
+      paints..something((method, arguments) {
+        if (method != #drawLine) return false;
+        final from = arguments[0] as Offset;
+        final to = arguments[1] as Offset;
+        final paint = arguments[2] as Paint;
+        expect(from.dy, moreOrLessEquals(y, epsilon: 0.01));
+        expect(to.dy, moreOrLessEquals(y, epsilon: 0.01));
+        expect(to.dx - from.dx, moreOrLessEquals(metrics.width, epsilon: 0.5));
+        expect(paint.strokeWidth, 3);
+        expect(paint.strokeCap, StrokeCap.round);
+        expect(paint.color, isSameColorAs(lineColor));
+        return true;
+      }),
+    );
   });
 
   testWidgets('a long title strikes every line', (tester) async {

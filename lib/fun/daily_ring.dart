@@ -2,18 +2,26 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Theme;
 
 import 'package:tada/fun/calm.dart';
 
-/// The header's daily progress ring: [done] tasks against today's [goal].
+/// The header's daily progress ring: [done] tasks against today's [goal]. In look B it
+/// wraps the 52 px emoji bubble: a 64 px ring, 4 px round strokes, the list's deep shade
+/// on a white track.
 ///
-/// It fills clockwise from 12 o'clock and animates every change. When it becomes full it
-/// spins once, closes its segment gaps and sends a soft glow out (not in calm mode). With
-/// [segmented] it shows one segment per task, each done segment in its [segmentColors]
-/// entry, so a good day ends as a little colour wheel.
+/// It fills clockwise from 12 o'clock and animates every change (300 ms). When it becomes
+/// full it spins once, 360 degrees in 600 ms (not in calm mode). With [segmented] it shows
+/// one segment per task, each done segment in its [segmentColors] entry; the gaps close
+/// when it fills.
 ///
 /// ```dart
-/// DailyRing(done: stats.doneToday, goal: stats.doneToday + stats.openToday, color: accent)
+/// DailyRing(
+///   done: stats.doneToday,
+///   goal: goal,
+///   color: paint.deep, // paint.light on a dark theme
+///   child: EmojiBubble(list),
+/// )
 /// ```
 class DailyRing extends StatefulWidget {
   /// Creates a ring showing [done] out of [goal].
@@ -21,9 +29,9 @@ class DailyRing extends StatefulWidget {
     super.key,
     required this.done,
     required this.goal,
-    this.size = 32,
-    this.strokeWidth = 3.5,
-    this.color = const Color(0xFF6C5CFF),
+    this.size = 64,
+    this.strokeWidth = 4,
+    this.color = const Color(0xFF5B3FD9),
     this.trackColor,
     this.segmented = false,
     this.gap = 2,
@@ -39,16 +47,17 @@ class DailyRing extends StatefulWidget {
   /// Today's goal; zero or less shows an empty track.
   final int goal;
 
-  /// The ring's outer diameter.
+  /// The ring's box; the ring sits 1/64 of it in from the edge, like look B's r=29 in 64.
   final double size;
 
   /// The ring's stroke width.
   final double strokeWidth;
 
-  /// The progress colour (and the glow's).
+  /// The progress colour: the list's deep shade (its light shade on a dark theme).
   final Color color;
 
-  /// The track under the progress; defaults to the ambient text colour at 12%.
+  /// The track under the progress; defaults to white at 90% on a light theme and at 13% on
+  /// a dark one.
   final Color? trackColor;
 
   /// Whether to draw one segment per goal unit, with gaps between them.
@@ -75,15 +84,21 @@ class DailyRing extends StatefulWidget {
 }
 
 class _DailyRingState extends State<DailyRing> with TickerProviderStateMixin {
+  /// Look B's track: white at 90% (light), `#ffffff22` (dark).
+  static const _lightTrack = Color(0xE6FFFFFF);
+  static const _darkTrack = Color(0x22FFFFFF);
+
   /// Eases the shown fraction from [_from] to [_to].
   late final AnimationController _progress = AnimationController(
     vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
     value: 1,
   );
 
-  /// The once-per-fill celebration: spin, gaps closing, glow.
+  /// The once-per-fill celebration: one spin, gaps closing.
   late final AnimationController _party = AnimationController(
     vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
     duration: const Duration(milliseconds: 600),
   );
 
@@ -131,8 +146,8 @@ class _DailyRingState extends State<DailyRing> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final ink =
-        DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final track = widget.trackColor ?? (dark ? _darkTrack : _lightTrack);
     final ring = SizedBox.square(
       dimension: widget.size,
       child: CustomPaint(
@@ -142,7 +157,7 @@ class _DailyRingState extends State<DailyRing> with TickerProviderStateMixin {
           full: _isFull(widget),
           strokeWidth: widget.strokeWidth,
           color: widget.color,
-          trackColor: widget.trackColor ?? ink.withValues(alpha: ink.a * 0.12),
+          trackColor: track,
           segmented: widget.segmented,
           gap: widget.gap,
           segmentColors: widget.segmentColors,
@@ -160,7 +175,7 @@ class _DailyRingState extends State<DailyRing> with TickerProviderStateMixin {
   }
 }
 
-/// Paints the track, the progress (whole or in segments), the spin and the glow.
+/// Paints the track, the progress (whole or in segments) and the spin.
 class _RingPainter extends CustomPainter {
   _RingPainter(
     this._state, {
@@ -189,7 +204,10 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = (size.shortestSide - strokeWidth) / 2;
+    final radius = math.min(
+      size.shortestSide * 29 / 64,
+      (size.shortestSide - strokeWidth) / 2,
+    );
     if (radius <= 0) return;
     final rect = Rect.fromCircle(center: center, radius: radius);
     final fraction = _state._fraction;
@@ -197,22 +215,11 @@ class _RingPainter extends CustomPainter {
     final partying = party.isAnimating;
     final t = party.value;
 
-    if (partying && t > 0 && t < 1) {
-      final glow = Curves.easeOutCubic.transform(t);
-      canvas.drawCircle(
-        center,
-        radius + strokeWidth / 2 + 6 * glow,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth * (1 - glow) + 0.5
-          ..color = color.withValues(alpha: color.a * 0.45 * (1 - glow)),
-      );
-    }
-
     canvas.save();
     if (partying) {
+      // One even turn, as the prototype's 600 ms rotate.
       canvas.translate(center.dx, center.dy);
-      canvas.rotate(2 * math.pi * Curves.easeInOutCubic.transform(t));
+      canvas.rotate(2 * math.pi * t);
       canvas.translate(-center.dx, -center.dy);
     }
 

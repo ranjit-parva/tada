@@ -185,6 +185,136 @@ void main() {
     expect(tester.getSemantics(check), isSemantics(isChecked: true));
   });
 
+  testWidgets('a press squashes it (animating), calm does not', (tester) async {
+    await tester.pumpWidget(_hosted(value: false, onSetter: (_) {}));
+    final gesture = await tester.startGesture(tester.getCenter(check));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump(const Duration(milliseconds: 100));
+    // Fully squashed and holding: nothing moves until the finger lifts.
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await gesture.up();
+    await tester.pump();
+    // The tick's 440 ms spring is running.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(check), isSemantics(isChecked: true));
+
+    await tester.pumpWidget(
+      _hosted(value: false, calm: true, onSetter: (_) {}),
+    );
+    await tester.pumpAndSettle();
+    final calmGesture = await tester.startGesture(tester.getCenter(check));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await calmGesture.cancel();
+  });
+
+  Widget scrolling(void Function(Offset) onPress, CheckChanged onChanged) =>
+      _app(
+        SizedBox(
+          height: 300,
+          child: ListView(
+            children: [
+              const SizedBox(height: 100),
+              Center(
+                child: TadaCheck(
+                  value: false,
+                  onPressDown: onPress,
+                  onChanged: onChanged,
+                ),
+              ),
+              const SizedBox(height: 600),
+            ],
+          ),
+        ),
+      );
+
+  testWidgets(
+    'in a scrolling list the squash lands at once, the squish on tap',
+    (tester) async {
+      Offset? pressed;
+      bool? value;
+      await tester.pumpWidget(
+        scrolling((o) => pressed = o, (v, _) => value = v),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(check));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(tester.binding.hasScheduledFrame, isTrue); // squashing already
+      expect(pressed, isNull); // the arena hasn't called it a tap yet
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(pressed, isNotNull); // the press timeout did
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(value, isTrue);
+    },
+  );
+
+  testWidgets('a scroll that starts on a check box stays silent', (
+    tester,
+  ) async {
+    Offset? pressed;
+    bool? value;
+    await tester.pumpWidget(scrolling((o) => pressed = o, (v, _) => value = v));
+    final gesture = await tester.startGesture(tester.getCenter(check));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, -12));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(pressed, isNull);
+    expect(value, isNull);
+  });
+
+  testWidgets('B look: list-colour ring when empty; fill, gloss, white mark', (
+    tester,
+  ) async {
+    const grape = Color(0xFF7C5CFF);
+    late StateSetter set;
+    var value = false;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return TadaCheck(
+              value: value,
+              color: grape,
+              onChanged: (v, _) => setState(() => value = v),
+            );
+          },
+        ),
+      ),
+    );
+    RenderObject painted() => tester.renderObject(
+      find.descendant(of: check, matching: find.byType(CustomPaint)).first,
+    );
+    // Empty: only the 2.5 px ring, in the list colour.
+    expect(
+      painted(),
+      paints
+        ..rrect(color: grape, strokeWidth: 2.5, style: PaintingStyle.stroke),
+    );
+    expect(painted(), isNot(paints..circle()));
+    expect(painted(), isNot(paints..path()));
+
+    set(() => value = true);
+    await tester.pumpAndSettle();
+    // Done: the filled bubble, its shade, the white highlight and the white mark.
+    expect(
+      painted(),
+      paints
+        ..rrect(color: grape, style: PaintingStyle.fill)
+        ..rrect()
+        ..circle()
+        ..path(color: const Color(0xFFFFFFFF), style: PaintingStyle.stroke),
+    );
+  });
+
   testWidgets('calm follows the platform unless set', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);

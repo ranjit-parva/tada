@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/physics.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 
 import 'package:tada/fun/calm.dart';
@@ -9,11 +9,12 @@ import 'package:tada/fun/calm.dart';
 /// global coordinates: the `origin` for `Celebrations.taskCompleted`.
 typedef CheckChanged = void Function(bool value, Offset origin);
 
-/// The animated check box for a task.
+/// The animated check box for a task: look B's glossy bubble.
 ///
-/// Ticking it squishes it under the finger, floods it with [color] from the centre, springs
-/// it up to 1.18 and back, draws the mark on and sends a ring pulse out. Unticking drains
-/// the fill and retracts the mark. In calm mode it simply cross-fades in 120 ms.
+/// A press squashes it to 1.18 x 0.84 under the finger. A tick fills it from the centre
+/// with [color] (a glossy highlight on top), springs it 0.84 -> 1.3 -> 1 and pops the white
+/// mark in with a little overshoot. Unticking drains the fill and shrinks the mark. In calm
+/// mode it simply cross-fades in 120 ms.
 ///
 /// It animates at once on tap, before the parent rebuilds, so keep [value] in sync with the
 /// task; a change of [value] from outside (an undo) animates back.
@@ -34,14 +35,14 @@ class TadaCheck extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.onPressDown,
-    this.color = const Color(0xFF6C5CFF),
+    this.color = const Color(0xFF7C5CFF),
     this.idleColor,
     this.checkColor,
-    this.size = 24,
+    this.size = 28,
     this.tapTargetSize = 48,
     this.strokeWidth,
     this.cornerRadius,
-    this.pulse = true,
+    this.pulse = false,
     this.calm,
     this.semanticLabel,
   });
@@ -53,17 +54,18 @@ class TadaCheck extends StatefulWidget {
   /// Null disables the check, which is then drawn at 40% opacity.
   final CheckChanged? onChanged;
 
-  /// Called when a finger goes down on the check, with its centre in global coordinates:
-  /// the hook for a tiny tick sound or haptic.
+  /// Called with the check's centre (global) once a press turns out to be a tap: at once
+  /// outside a scrolling list, after 100 ms or at release inside one, so a scroll that
+  /// starts here stays silent. The hook for the squish sound and haptic.
   final void Function(Offset origin)? onPressDown;
 
-  /// The fill when done: the list's colour.
+  /// The fill when done, and the empty ring unless [idleColor] is given: the list's colour.
   final Color color;
 
-  /// The ring when not done; defaults to the ambient text colour at 38%.
+  /// The ring when not done; defaults to [color], as look B draws it.
   final Color? idleColor;
 
-  /// The mark; defaults to white, or near-black when [color] is light.
+  /// The mark; defaults to white.
   final Color? checkColor;
 
   /// The visual diameter in logical pixels.
@@ -72,13 +74,13 @@ class TadaCheck extends StatefulWidget {
   /// The side of the square that takes taps, centred on the check; never less than [size].
   final double tapTargetSize;
 
-  /// The ring's stroke width; defaults to `size * 0.075`.
+  /// The ring's stroke width; defaults to 2.5 at [size] 28, in proportion.
   final double? strokeWidth;
 
   /// Null draws a circle; a value draws a rounded square with this corner radius.
   final double? cornerRadius;
 
-  /// Whether ticking sends a ring pulse out of the check.
+  /// Whether ticking also sends a ring pulse out of the check (off in look B).
   final bool pulse;
 
   /// Calm mode: `true` or `false` wins, `null` follows the platform's reduce-motion setting.
@@ -106,10 +108,10 @@ class _Look {
   static const empty = _Look(fill: 0, mark: 0);
   static const done = _Look(fill: 1, mark: 1);
 
-  /// The fill disc's radius as a fraction of what covers the whole shape.
+  /// The fill's scale about the centre, 0 to 1.
   final double fill;
 
-  /// The drawn length of the mark, 0 to 1.
+  /// The mark's scale about the centre; overshoots past 1 as it pops in.
   final double mark;
 
   /// The opacity of the fill and the mark together; calm mode cross-fades with it.
@@ -120,30 +122,38 @@ class _Look {
 }
 
 class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
-  static const _checkTime = Duration(milliseconds: 420);
+  static const _checkTime = Duration(milliseconds: 440);
   static const _uncheckTime = Duration(milliseconds: 160);
   static const _calmTime = Duration(milliseconds: 120);
-  static const _pressedScale = 0.88;
-  static const _spring = SpringDescription(
-    mass: 1,
-    stiffness: 500,
-    damping: 18,
-  );
-  static final _tolerance = Tolerance(distance: 0.002, velocity: 0.05);
+  static const _pressTime = Duration(milliseconds: 90);
 
-  /// The box's scale: squished by a press, sprung by a tick.
-  late final AnimationController _scale = AnimationController.unbounded(
+  /// The press squash, look B's `scale(1.18, .84)`.
+  static const _squashX = 1.18;
+  static const _squashY = 0.84;
+
+  /// The mark's pop: `cubic-bezier(.34, 1.4, .64, 1)`, per keyframe as CSS applies it.
+  static const _popCurve = Cubic(0.34, 1.4, 0.64, 1);
+
+  // The controllers keep their durations under the platform's reduce-motion setting:
+  // calm mode (resolveCalm) decides that, and `calm: false` means the full motion.
+
+  /// 0 (round) to 1 (squashed under the finger).
+  late final AnimationController _press = AnimationController(
     vsync: this,
-    value: 1,
+    animationBehavior: AnimationBehavior.preserve,
+    duration: _pressTime,
   );
 
-  /// The tick or untick timeline; see [_look].
-  late final AnimationController _run = AnimationController(vsync: this)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _mode = _Run.settled;
-    });
+  /// The tick or untick timeline; see [_look] and [_boxScale].
+  late final AnimationController _run =
+      AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _mode = _Run.settled;
+      });
 
-  late final Listenable _repaint = Listenable.merge([_scale, _run]);
+  late final Listenable _repaint = Listenable.merge([_press, _run]);
 
   late final Map<Type, Action<Intent>> _actions = {
     ActivateIntent: CallbackAction<ActivateIntent>(
@@ -160,6 +170,9 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
   bool _calmRun = false;
   bool _pulseRun = false;
   _Look _from = _Look.empty;
+
+  /// The box's scale when the tick started (the squash, if a finger was down).
+  Size _fromScale = const Size(1, 1);
   bool _focused = false;
 
   bool get _enabled => widget.onChanged != null;
@@ -177,9 +190,55 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _scale.dispose();
+    _press.dispose();
     _run.dispose();
     super.dispose();
+  }
+
+  /// The box's scale right now, as (x, y).
+  Size get _boxScale {
+    if (_mode == _Run.checking && !_calmRun) {
+      return _springKeyframes(_run.value * _checkTime.inMilliseconds);
+    }
+    final p = _press.value;
+    return Size(1 + (_squashX - 1) * p, 1 + (_squashY - 1) * p);
+  }
+
+  /// Look B's tick keyframes over 440 ms: from the squash to 0.84 at 10%, 1.3 at 50%,
+  /// 0.95 at 78% and 1. Each leg eases in and out, so the box turns round smoothly at every
+  /// extreme, like the spring (k380 d12) it stands for.
+  Size _springKeyframes(double ms) {
+    final t = _unit(ms / _checkTime.inMilliseconds);
+    const stops = [0.0, 0.1, 0.5, 0.78, 1.0];
+    const values = [0.84, 0.84, 1.3, 0.95, 1.0];
+    for (var i = 0; i < stops.length - 1; i++) {
+      if (t <= stops[i + 1]) {
+        final k = Curves.easeInOutSine.transform(
+          (t - stops[i]) / (stops[i + 1] - stops[i]),
+        );
+        if (i == 0) {
+          // The first leg starts from wherever the press left the box.
+          return Size(
+            _lerp(_fromScale.width, values[1], k),
+            _lerp(_fromScale.height, values[1], k),
+          );
+        }
+        final v = _lerp(values[i], values[i + 1], k);
+        return Size(v, v);
+      }
+    }
+    return const Size(1, 1);
+  }
+
+  /// The mark's pop from [from]: to 1.25 at 60% of 260 ms, then to 1, each leg on
+  /// [_popCurve] (it overshoots a little both ways).
+  static double _markPop(double ms, double from) {
+    if (ms <= 0) return from;
+    const total = 260.0;
+    final t = _unit(ms / total);
+    if (t < 0.6) return _lerp(from, 1.25, _popCurve.transform(t / 0.6));
+    if (t < 1) return _lerp(1.25, 1, _popCurve.transform((t - 0.6) / 0.4));
+    return 1;
   }
 
   /// The check's look right now.
@@ -189,20 +248,18 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
       case _Run.settled:
         return _target ? _Look.done : _Look.empty;
       case _Run.checking:
-        if (_calmRun) return _Look(fill: 1, mark: 1, opacity: t);
+        if (_calmRun) {
+          return _Look(
+            fill: 1,
+            mark: 1,
+            opacity: _from.fill > 0 ? _lerp(_from.opacity, 1, t) : t,
+          );
+        }
         final ms = t * _checkTime.inMilliseconds;
         return _Look(
-          fill: _lerp(
-            _from.fill,
-            1,
-            Curves.easeOutCubic.transform(_unit(ms / 140)),
-          ),
-          mark: _lerp(
-            _from.mark,
-            1,
-            Curves.easeOutQuart.transform(_unit((ms - 40) / 180)),
-          ),
-          opacity: _lerp(_from.opacity, 1, t),
+          fill: _lerp(_from.fill, 1, Curves.easeOut.transform(_unit(ms / 120))),
+          mark: _markPop(ms - 30, _from.mark),
+          opacity: _lerp(_from.opacity, 1, _unit(ms / 120)),
           pulse: _pulseRun ? Curves.easeOutCubic.transform(t) : null,
         );
       case _Run.unchecking:
@@ -213,9 +270,10 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
             opacity: _from.opacity * (1 - t),
           );
         }
+        final drain = 1 - Curves.easeIn.transform(t);
         return _Look(
-          fill: _from.fill * (1 - Curves.easeInOutCubic.transform(t)),
-          mark: _from.mark * (1 - Curves.easeInCubic.transform(t)),
+          fill: _from.fill * drain,
+          mark: _from.mark * drain,
           opacity: _from.opacity,
         );
     }
@@ -231,17 +289,15 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
     _pulseRun = value && widget.pulse && !calm && _from.fill < 0.5;
     _mode = value ? _Run.checking : _Run.unchecking;
     _run.duration = calm ? _calmTime : (value ? _checkTime : _uncheckTime);
-    _run.forward(from: 0);
     if (value && !calm) {
-      // Spring from wherever the press left the box: a launch that peaks near 1.18.
-      final start = _scale.value;
-      final velocity = 6.7 - 14.2 * (start - 1);
-      _scale.animateWith(
-        SpringSimulation(_spring, start, 1, velocity, tolerance: _tolerance),
-      );
-    } else if (_scale.value != 1) {
-      _scale.animateTo(1, duration: _uncheckTime, curve: Curves.easeOut);
+      // The keyframes take over the box's scale from the squash.
+      final p = _press.value;
+      _fromScale = Size(1 + (_squashX - 1) * p, 1 + (_squashY - 1) * p);
+      _press.value = 0;
+    } else if (_press.value != 0) {
+      _press.animateBack(0, duration: _pressTime, curve: Curves.easeOut);
     }
+    _run.forward(from: 0);
   }
 
   void _handleTap() {
@@ -253,25 +309,22 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
     onChanged(next, origin);
   }
 
-  void _handleTapDown(TapDownDetails details) {
+  /// The finger (or the mouse's main button) went down: squash at once, before the gesture
+  /// arena decides between a tap and the list's scroll, as the prototype does on
+  /// `pointerdown`. The squish sound and buzz ([TadaCheck.onPressDown]) wait for the arena
+  /// to call it a tap, so a scroll that starts on a check box stays silent.
+  void _handlePointerDown(PointerDownEvent event) {
+    if (event.buttons & kPrimaryButton == 0) return;
     if (!resolveCalm(context, widget.calm)) {
-      _scale.animateTo(
-        _pressedScale,
-        duration: const Duration(milliseconds: 80),
-        curve: Curves.easeOut,
-      );
+      _press.animateTo(1, duration: _pressTime, curve: Curves.easeOut);
     }
-    widget.onPressDown?.call(_origin());
   }
 
-  /// The finger left without a tick (a tap's spring takes over the scale otherwise).
-  void _handleTapCancel() {
-    if (_scale.value != 1) {
-      _scale.animateTo(
-        1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-      );
+  /// The finger lifted or the gesture ended. A tap that follows in the same event still
+  /// reads the squash ([_runTo] takes over the scale); otherwise the box springs back.
+  void _release() {
+    if (_press.value != 0 && _mode != _Run.checking) {
+      _press.animateBack(0, duration: _pressTime, curve: Curves.easeOut);
     }
   }
 
@@ -284,23 +337,16 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final enabled = _enabled;
-    final ink =
-        DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000);
     final side = math.max(widget.tapTargetSize, widget.size);
-    final markColor =
-        widget.checkColor ??
-        (widget.color.computeLuminance() > 0.6
-            ? const Color(0xFF1C1B18)
-            : const Color(0xFFFFFFFF));
     Widget check = CustomPaint(
       size: Size.square(side),
       painter: _CheckPainter(
         this,
         color: widget.color,
-        idleColor: widget.idleColor ?? ink.withValues(alpha: ink.a * 0.38),
-        markColor: markColor,
+        idleColor: widget.idleColor ?? widget.color,
+        markColor: widget.checkColor ?? const Color(0xFFFFFFFF),
         size: widget.size,
-        strokeWidth: widget.strokeWidth ?? widget.size * 0.075,
+        strokeWidth: widget.strokeWidth ?? widget.size * 2.5 / 28,
         cornerRadius: widget.cornerRadius,
         focused: _focused && enabled,
       ),
@@ -308,9 +354,17 @@ class _TadaCheckState extends State<TadaCheck> with TickerProviderStateMixin {
     check = GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
-      onTapDown: enabled ? _handleTapDown : null,
-      onTapCancel: enabled ? _handleTapCancel : null,
+      onTapDown: enabled && widget.onPressDown != null
+          ? (_) => widget.onPressDown!(_origin())
+          : null,
+      onTapCancel: enabled ? _release : null,
       onTap: enabled ? _handleTap : null,
+      child: check,
+    );
+    check = Listener(
+      onPointerDown: enabled ? _handlePointerDown : null,
+      onPointerUp: enabled ? (_) => _release() : null,
+      onPointerCancel: enabled ? (_) => _release() : null,
       child: check,
     );
     check = FocusableActionDetector(
@@ -359,6 +413,14 @@ class _CheckPainter extends CustomPainter {
     Radius.circular(cornerRadius ?? rect.shortestSide / 2),
   );
 
+  /// Scales the canvas by ([sx], [sy]) about [center].
+  static void _scaleAbout(Canvas canvas, Offset center, double sx, double sy) {
+    canvas
+      ..translate(center.dx, center.dy)
+      ..scale(sx, sy)
+      ..translate(-center.dx, -center.dy);
+  }
+
   @override
   void paint(Canvas canvas, Size canvasSize) {
     final look = _state._look;
@@ -377,7 +439,7 @@ class _CheckPainter extends CustomPainter {
       );
     }
 
-    // The pulse grows from the box's edge to 2.1 x its radius, unscaled by the spring.
+    // The optional pulse grows from the box's edge to 2.1 x its radius, unscaled.
     final pulse = look.pulse;
     if (pulse != null && pulse < 1) {
       canvas.drawRRect(
@@ -389,13 +451,11 @@ class _CheckPainter extends CustomPainter {
       );
     }
 
-    final scale = _state._scale.value;
+    final scale = _state._boxScale;
     canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.scale(scale);
-    canvas.translate(-center.dx, -center.dy);
+    _scaleAbout(canvas, center, scale.width, scale.height);
 
-    // The idle ring fades as the fill reaches it.
+    // The empty ring; it fades as the fill grows over it.
     final covered = look.opacity * _smoothstep(0.6, 1, look.fill);
     if (covered < 1) {
       canvas.drawRRect(
@@ -407,33 +467,58 @@ class _CheckPainter extends CustomPainter {
       );
     }
 
+    // The fill: the whole shape scaled about the centre, with its gloss.
     if (look.fill > 0 && look.opacity > 0) {
+      final o = look.opacity;
       canvas.save();
-      canvas.clipRRect(shape);
-      final reach = cornerRadius == null ? radius : radius * math.sqrt2;
+      _scaleAbout(canvas, center, look.fill, look.fill);
+      canvas.drawRRect(
+        shape,
+        Paint()..color = color.withValues(alpha: color.a * o),
+      );
+      // A soft shade low on the right...
+      final shadeCenter = box.topLeft + Offset(size * 0.6, size * 0.7);
+      canvas.drawRRect(
+        shape,
+        Paint()
+          ..shader =
+              RadialGradient(
+                colors: [
+                  const Color(0xFF000000).withValues(alpha: 0.12 * o),
+                  const Color(0x00000000),
+                ],
+              ).createShader(
+                Rect.fromCircle(center: shadeCenter, radius: size * 0.6),
+              ),
+      );
+      // ...and a hard white highlight high on the left.
       canvas.drawCircle(
-        center,
-        reach * look.fill,
-        Paint()..color = color.withValues(alpha: color.a * look.opacity),
+        box.topLeft + Offset(size * 0.32, size * 0.26),
+        size * 0.12,
+        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.75 * o),
       );
       canvas.restore();
     }
 
+    // The mark: drawn whole, popped in by scale.
     if (look.mark > 0 && look.opacity > 0) {
+      final unit = size / 24;
       final path = Path()
-        ..moveTo(box.left + size * 0.28, box.top + size * 0.53)
-        ..lineTo(box.left + size * 0.44, box.top + size * 0.68)
-        ..lineTo(box.left + size * 0.74, box.top + size * 0.36);
-      final metric = path.computeMetrics().first;
+        ..moveTo(box.left + 6.5 * unit, box.top + 12.6 * unit)
+        ..lineTo(box.left + 10.3 * unit, box.top + 16.4 * unit)
+        ..lineTo(box.left + 17.7 * unit, box.top + 8.0 * unit);
+      canvas.save();
+      _scaleAbout(canvas, center, look.mark, look.mark);
       canvas.drawPath(
-        metric.extractPath(0, metric.length * look.mark),
+        path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = size * 0.1
+          ..strokeWidth = 3.4 * unit
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..color = markColor.withValues(alpha: markColor.a * look.opacity),
       );
+      canvas.restore();
     }
     canvas.restore();
   }

@@ -154,7 +154,8 @@ class HomeMenuButton extends ConsumerWidget {
         _ToggleEntry(
           label: 'Calm mode',
           icon: Icons.spa_outlined,
-          read: (ref, context) => ref.watch(funSettingsProvider).calmIn(context),
+          read: (ref, context) =>
+              ref.watch(funSettingsProvider).calmIn(context),
           write: (on) => settings.setCalm(on),
         ),
         _ToggleEntry(
@@ -178,7 +179,10 @@ class HomeMenuButton extends ConsumerWidget {
           ),
         const PopupMenuItem(
           value: _MenuChoice.manageLists,
-          child: _MenuRow(icon: Icons.format_list_bulleted_rounded, label: 'Manage lists'),
+          child: _MenuRow(
+            icon: Icons.format_list_bulleted_rounded,
+            label: 'Manage lists',
+          ),
         ),
       ],
     );
@@ -202,7 +206,13 @@ class _MenuRow extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: tada.colors.ink2),
           const SizedBox(width: 14),
-          Text(label, style: tada.text.inputStyle.copyWith(color: tada.colors.ink, fontSize: 15)),
+          Text(
+            label,
+            style: tada.text.inputStyle.copyWith(
+              color: tada.colors.ink,
+              fontSize: 15,
+            ),
+          ),
         ],
       ),
     );
@@ -325,7 +335,8 @@ class _ThemeEntryState extends State<_ThemeEntry> {
                         label: label,
                         icon: icon,
                         selected: mode == value,
-                        onTap: () => ref.read(themeModeProvider.notifier).set(value),
+                        onTap: () =>
+                            ref.read(themeModeProvider.notifier).set(value),
                       ),
                     ),
                 ],
@@ -368,24 +379,34 @@ class _Segment extends StatelessWidget {
             color: selected ? c.surface : c.chip,
             borderRadius: BorderRadius.circular(9),
             boxShadow: selected && !c.isDark
-                ? [BoxShadow(color: c.shadow, blurRadius: 4, offset: const Offset(0, 1))]
+                ? [
+                    BoxShadow(
+                      color: c.shadow,
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
                 : null,
           ),
           alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: ink),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: tada.text.chipStyle.copyWith(
-                  color: ink,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: ink),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: tada.text.chipStyle.copyWith(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

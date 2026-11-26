@@ -31,7 +31,12 @@ class SnackNotifier extends Notifier<SnackMessage?> {
   /// Shows [text]; [action] (for example "Undo") calls [onAction] and hides it.
   int show(String text, {String? action, VoidCallback? onAction}) {
     final id = _next++;
-    state = SnackMessage(id: id, text: text, action: action, onAction: onAction);
+    state = SnackMessage(
+      id: id,
+      text: text,
+      action: action,
+      onAction: onAction,
+    );
     return id;
   }
 
@@ -107,7 +112,10 @@ class _SnackHostState extends ConsumerState<SnackHost>
           ? const SizedBox.shrink()
           : FractionalTranslation(
               translation: Offset(0, (1 - curve.value) * 0.6),
-              child: Opacity(opacity: curve.value.clamp(0.0, 1.0), child: child),
+              child: Opacity(
+                opacity: curve.value.clamp(0.0, 1.0),
+                child: child,
+              ),
             ),
       child: Semantics(
         liveRegion: true,
@@ -142,7 +150,9 @@ class _SnackHostState extends ConsumerState<SnackHost>
                     TextButton(
                       style: TextButton.styleFrom(
                         foregroundColor: c.snackActionColor,
-                        textStyle: textStyle.copyWith(fontWeight: FontWeight.w700),
+                        textStyle: textStyle.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
                       onPressed: () {

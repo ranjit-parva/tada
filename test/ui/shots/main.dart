@@ -81,9 +81,18 @@ TadaRepository sampleRepository(FakeClock clock) {
   final today = clock.today();
   final repo = TadaRepository.inMemory(clock: clock, seed: false);
   final personal = repo.data.lists.first;
-  repo.updateList(personal.id, name: 'Personal', emoji: '🏡', color: ListColor.violet);
+  repo.updateList(
+    personal.id,
+    name: 'Personal',
+    emoji: '🏡',
+    color: ListColor.violet,
+  );
   final work = repo.createList('Work', emoji: '💼', color: ListColor.blue);
-  final groceries = repo.createList('Groceries', emoji: '🛒', color: ListColor.orange);
+  final groceries = repo.createList(
+    'Groceries',
+    emoji: '🛒',
+    color: ListColor.orange,
+  );
   final health = repo.createList('Health', emoji: '💪', color: ListColor.green);
 
   final now = clock.time;
@@ -92,9 +101,17 @@ TadaRepository sampleRepository(FakeClock clock) {
     repo.complete(repo.addTask(listId: health.id, title: 'Morning walk').id);
   }
   clock.time = now.subtract(const Duration(hours: 2));
-  repo.complete(repo.addTask(listId: personal.id, title: 'Reply to Sam about Saturday').id);
   repo.complete(
-    repo.addTask(listId: work.id, title: 'Send the weekly update', dueDate: today).id,
+    repo.addTask(listId: personal.id, title: 'Reply to Sam about Saturday').id,
+  );
+  repo.complete(
+    repo
+        .addTask(
+          listId: work.id,
+          title: 'Send the weekly update',
+          dueDate: today,
+        )
+        .id,
   );
   clock.time = now;
 
@@ -106,22 +123,39 @@ TadaRepository sampleRepository(FakeClock clock) {
       dueDate: today.addDays(2),
       dueTime: 17 * 60,
     )
-    ..addTask(listId: personal.id, title: 'Book dentist appointment', dueDate: today.addDays(1))
+    ..addTask(
+      listId: personal.id,
+      title: 'Book dentist appointment',
+      dueDate: today.addDays(1),
+    )
     ..addTask(
       listId: personal.id,
       title: 'Water the plants',
       dueDate: today,
       repeat: Repeat.weekly,
     )
-    ..addTask(listId: personal.id, title: 'Pay electricity bill', dueDate: today)
+    ..addTask(
+      listId: personal.id,
+      title: 'Pay electricity bill',
+      dueDate: today,
+    )
     ..addTask(
       listId: personal.id,
       title: 'Renew passport',
       notes: 'Photos are in the desk drawer; the form is online',
       dueDate: today.addDays(-3),
     )
-    ..addTask(listId: work.id, title: 'Prepare slides for Monday', dueDate: today.addDays(1))
-    ..addTask(listId: work.id, title: 'Review the Q4 roadmap', dueDate: today, dueTime: 14 * 60)
+    ..addTask(
+      listId: work.id,
+      title: 'Prepare slides for Monday',
+      dueDate: today.addDays(1),
+    )
+    ..addTask(
+      listId: work.id,
+      title: 'Review the Q4 roadmap',
+      dueDate: today,
+      dueTime: 14 * 60,
+    )
     ..addTask(listId: groceries.id, title: 'Coffee ☕')
     ..addTask(listId: groceries.id, title: 'Avocados 🥑')
     ..addTask(

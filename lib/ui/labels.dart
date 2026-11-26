@@ -49,7 +49,9 @@ String timeLabel(BuildContext context, int minutes) =>
 /// The due date with its time, as one chip label: "Fri, 5:00 PM".
 String dueLabel(BuildContext context, Task task, LocalDate today) {
   final date = dueDateLabel(task.dueDate!, today);
-  return task.dueTime == null ? date : '$date, ${timeLabel(context, task.dueTime!)}';
+  return task.dueTime == null
+      ? date
+      : '$date, ${timeLabel(context, task.dueTime!)}';
 }
 
 String repeatLabel(Repeat repeat) => switch (repeat) {

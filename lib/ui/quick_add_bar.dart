@@ -40,7 +40,9 @@ class QuickAddController extends TextEditingController {
     var at = 0;
     for (final match in matches) {
       if (match.start < at || match.end > text.length) continue;
-      if (match.start > at) spans.add(TextSpan(text: text.substring(at, match.start)));
+      if (match.start > at) {
+        spans.add(TextSpan(text: text.substring(at, match.start)));
+      }
       spans.add(
         TextSpan(
           text: text.substring(match.start, match.end),
@@ -108,7 +110,9 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
     final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
     final today = ref.watch(todayDateProvider);
     final accent = list == null ? c.accent : tada.paint(list.color).textOn(c);
-    ref.watch(quickAddParserProvider); // re-highlight when the lists or the day change
+    ref.watch(
+      quickAddParserProvider,
+    ); // re-highlight when the lists or the day change
 
     controller.highlight = (kind) {
       final color = kind == QuickAddKind.list
@@ -140,7 +144,13 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
               : null,
           boxShadow: c.isDark || !tada.look.raisedBar
               ? null
-              : [BoxShadow(color: c.shadow, blurRadius: 24, offset: const Offset(0, 8))],
+              : [
+                  BoxShadow(
+                    color: c.shadow,
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -212,7 +222,10 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
                                       : tada.paint(list.color).onBase,
                                 ),
                                 onPressed: _submit,
-                                icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                                icon: const Icon(
+                                  Icons.arrow_upward_rounded,
+                                  size: 20,
+                                ),
                               ),
                             ),
                           )
@@ -227,7 +240,11 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
     );
   }
 
-  List<Widget> _resultChips(BuildContext context, QuickAdd parsed, LocalDate today) {
+  List<Widget> _resultChips(
+    BuildContext context,
+    QuickAdd parsed,
+    LocalDate today,
+  ) {
     final tada = context.tada;
     return [
       if (parsed.dueDate != null)

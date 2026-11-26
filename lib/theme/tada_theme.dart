@@ -7,7 +7,11 @@ import 'package:tada/theme/tada_look.dart';
 /// them with `context.tada`.
 @immutable
 class TadaTheme extends ThemeExtension<TadaTheme> {
-  const TadaTheme({required this.look, required this.colors, required this.paints});
+  const TadaTheme({
+    required this.look,
+    required this.colors,
+    required this.paints,
+  });
 
   factory TadaTheme.of(TadaLook look, Brightness brightness) => TadaTheme(
     look: look,
@@ -54,7 +58,10 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
   final tada = TadaTheme.of(look, brightness);
   final c = tada.colors;
   final shape = look.shape;
-  final accentWash = Color.alphaBlend(c.accent.withValues(alpha: 0.14), c.surface);
+  final accentWash = Color.alphaBlend(
+    c.accent.withValues(alpha: 0.14),
+    c.surface,
+  );
   final scheme = ColorScheme(
     brightness: brightness,
     primary: c.accent,
@@ -90,9 +97,13 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
   );
   final type = look.type;
   final roundedSheet = RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(shape.sheetRadius)),
+    borderRadius: BorderRadius.vertical(
+      top: Radius.circular(shape.sheetRadius),
+    ),
   );
-  final menuShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+  final menuShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(16),
+  );
 
   final theme = ThemeData(
     brightness: brightness,
@@ -157,7 +168,9 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
     dialogTheme: DialogThemeData(
       backgroundColor: c.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(shape.sheetRadius)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(shape.sheetRadius),
+      ),
     ),
     datePickerTheme: DatePickerThemeData(
       backgroundColor: c.surface,
@@ -166,14 +179,18 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
       headerForegroundColor: c.ink,
       dividerColor: c.line,
       todayBorder: BorderSide(color: c.accent),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(shape.sheetRadius)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(shape.sheetRadius),
+      ),
     ),
     timePickerTheme: TimePickerThemeData(
       backgroundColor: c.surface,
       dialBackgroundColor: c.chip,
       hourMinuteColor: c.chip,
       dayPeriodColor: accentWash,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(shape.sheetRadius)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(shape.sheetRadius),
+      ),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
@@ -217,11 +234,18 @@ ThemeData buildTadaTheme(TadaLook look, Brightness brightness) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.snackFill,
-      contentTextStyle: type.inputStyle.copyWith(color: c.snackText, fontSize: 14),
+      contentTextStyle: type.inputStyle.copyWith(
+        color: c.snackText,
+        fontSize: 14,
+      ),
       actionTextColor: c.snackActionColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(shape.snackRadius)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(shape.snackRadius),
+      ),
     ),
-    scrollbarTheme: const ScrollbarThemeData(thickness: WidgetStatePropertyAll(0)),
+    scrollbarTheme: const ScrollbarThemeData(
+      thickness: WidgetStatePropertyAll(0),
+    ),
   );
   return theme.copyWith(
     textTheme: theme.textTheme.apply(bodyColor: c.ink, displayColor: c.ink),

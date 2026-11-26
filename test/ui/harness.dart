@@ -45,8 +45,7 @@ class Harness {
   Harness(this.tester, {TadaRepository? repository})
     : clock = FakeClock(testNow),
       celebrations = RecordingCelebrations() {
-    this.repository =
-        repository ?? TadaRepository.inMemory(clock: clock);
+    this.repository = repository ?? TadaRepository.inMemory(clock: clock);
   }
 
   final WidgetTester tester;

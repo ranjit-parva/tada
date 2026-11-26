@@ -61,7 +61,9 @@ class _TaskTileState extends ConsumerState<TaskTile>
   @override
   void initState() {
     super.initState();
-    if (widget.leaving) WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
+    if (widget.leaving) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _leave());
+    }
   }
 
   @override
@@ -93,7 +95,8 @@ class _TaskTileState extends ConsumerState<TaskTile>
     final paint = tada.paint(list?.color ?? ListColor.violet);
     final calm = ref.watch(funSettingsProvider.select((s) => s.calm));
     final today = ref.watch(todayDateProvider);
-    final actions = TaskActions.of(context);
+    // Null in the dragged copy of the row, which lives in the overlay.
+    final actions = TaskActions.maybeOf(context);
     final card = tada.look.rows == RowStyle.card;
 
     final chips = taskChips(
@@ -124,9 +127,12 @@ class _TaskTileState extends ConsumerState<TaskTile>
               onPressDown: (origin) => ref
                   .read(celebrationsProvider)
                   .checkPressed(context, origin: origin),
-              onChanged: (done, origin) => done
-                  ? actions.complete(task, origin)
-                  : actions.uncomplete(task, origin),
+              onChanged: (done, origin) {
+                if (actions == null) return;
+                done
+                    ? actions.complete(task, origin)
+                    : actions.uncomplete(task, origin);
+              },
             ),
           ),
         ),
@@ -179,7 +185,9 @@ class _TaskTileState extends ConsumerState<TaskTile>
     content = Material(
       type: MaterialType.transparency,
       child: InkWell(
-        onTap: () => showTaskDetails(context, actions, task.id),
+        onTap: actions == null
+            ? null
+            : () => showTaskDetails(context, actions, task.id),
         child: content,
       ),
     );
@@ -194,7 +202,11 @@ class _TaskTileState extends ConsumerState<TaskTile>
           color: c.surface,
           borderRadius: BorderRadius.circular(shape.rowRadius),
           boxShadow: [
-            BoxShadow(color: c.shadow, blurRadius: 16, offset: const Offset(0, 6)),
+            BoxShadow(
+              color: c.shadow,
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
           ],
         ),
         clipBehavior: Clip.antiAlias,
@@ -219,7 +231,7 @@ class _TaskTileState extends ConsumerState<TaskTile>
       key: ValueKey('dismiss-${task.id}'),
       background: _SwipeBackground(alignment: Alignment.centerLeft),
       secondaryBackground: _SwipeBackground(alignment: Alignment.centerRight),
-      onDismissed: (_) => actions.delete(task),
+      onDismissed: (_) => actions?.delete(task),
       child: content,
     );
 
@@ -261,7 +273,8 @@ class _Hairline extends Decoration {
   final double inset;
 
   @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _HairlinePainter(this);
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _HairlinePainter(this);
 }
 
 class _HairlinePainter extends BoxPainter {

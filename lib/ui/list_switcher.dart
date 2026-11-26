@@ -27,27 +27,30 @@ class ListSwitcher extends ConsumerWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),
       ),
-      child: ListView(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: tada.shape.pagePadding - 10),
-        children: [
-          _Tab(
-            key: const ValueKey('tab-today'),
-            label: '☀️ Today',
-            selected: view.isToday,
-            onTap: () => actions.showView(const HomeView.today()),
-          ),
-          for (final summary in lists)
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             _Tab(
-              key: ValueKey('tab-${summary.list.id}'),
-              label: listLabel(summary.list),
-              selected: view.listId == summary.list.id,
-              onTap: () => actions.showView(HomeView.list(summary.list.id)),
-              onLongPress: () =>
-                  showListEditor(context, actions, list: summary.list),
+              key: const ValueKey('tab-today'),
+              label: '☀️ Today',
+              selected: view.isToday,
+              onTap: () => actions.showView(const HomeView.today()),
             ),
-          _NewListTab(onTap: () => showListEditor(context, actions)),
-        ],
+            for (final summary in lists)
+              _Tab(
+                key: ValueKey('tab-${summary.list.id}'),
+                label: listLabel(summary.list),
+                selected: view.listId == summary.list.id,
+                onTap: () => actions.showView(HomeView.list(summary.list.id)),
+                onLongPress: () =>
+                    showListEditor(context, actions, list: summary.list),
+              ),
+            _NewListTab(onTap: () => showListEditor(context, actions)),
+          ],
+        ),
       ),
     );
   }
@@ -156,7 +159,10 @@ class _NewListTab extends StatelessWidget {
             children: [
               Icon(Icons.add_rounded, size: 18, color: c.ink2),
               const SizedBox(width: 2),
-              Text('New list', style: tada.text.tabStyle.copyWith(color: c.ink2)),
+              Text(
+                'New list',
+                style: tada.text.tabStyle.copyWith(color: c.ink2),
+              ),
             ],
           ),
         ),

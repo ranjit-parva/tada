@@ -24,7 +24,11 @@ Future<void> showTaskDetails(
 /// Everything about one task: title, notes, due date (quick picks or a calendar), time,
 /// repeat, its list, and delete. Changes save as you make them.
 class TaskDetailsSheet extends ConsumerStatefulWidget {
-  const TaskDetailsSheet({super.key, required this.taskId, required this.actions});
+  const TaskDetailsSheet({
+    super.key,
+    required this.taskId,
+    required this.actions,
+  });
 
   final String taskId;
   final TaskActions actions;
@@ -210,13 +214,19 @@ class _TaskDetailsSheetState extends ConsumerState<TaskDetailsSheet> {
                     child: TextField(
                       key: const ValueKey('details-notes'),
                       controller: _notes,
-                      style: tada.text.inputStyle.copyWith(color: c.ink2, fontSize: 15),
+                      style: tada.text.inputStyle.copyWith(
+                        color: c.ink2,
+                        fontSize: 15,
+                      ),
                       minLines: 1,
                       maxLines: 6,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: InputDecoration(
                         hintText: 'Add details',
-                        hintStyle: tada.text.inputStyle.copyWith(color: c.ink3, fontSize: 15),
+                        hintStyle: tada.text.inputStyle.copyWith(
+                          color: c.ink3,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                   ),
@@ -234,7 +244,8 @@ class _TaskDetailsSheetState extends ConsumerState<TaskDetailsSheet> {
                 _Choice(
                   label: 'Tomorrow',
                   selected: due == today.addDays(1),
-                  onTap: () => _update((t) => t.copyWith(dueDate: today.addDays(1))),
+                  onTap: () =>
+                      _update((t) => t.copyWith(dueDate: today.addDays(1))),
                 ),
                 _Choice(
                   label: 'Next week',
@@ -312,7 +323,13 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: tada.text.sectionStyle.copyWith(color: tada.colors.ink2, fontSize: 13)),
+          Text(
+            label,
+            style: tada.text.sectionStyle.copyWith(
+              color: tada.colors.ink2,
+              fontSize: 13,
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: children),
         ],
@@ -346,12 +363,17 @@ class _Choice extends StatelessWidget {
       button: true,
       child: Material(
         color: selected
-            ? Color.alphaBlend(c.accent.withValues(alpha: c.isDark ? 0.2 : 0.11), c.surface)
+            ? Color.alphaBlend(
+                c.accent.withValues(alpha: c.isDark ? 0.2 : 0.11),
+                c.surface,
+              )
             : c.chip,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tada.shape.chipRadius + 2),
           side: BorderSide(
-            color: selected ? c.accent.withValues(alpha: 0.55) : Colors.transparent,
+            color: selected
+                ? c.accent.withValues(alpha: 0.55)
+                : Colors.transparent,
           ),
         ),
         child: InkWell(
@@ -386,7 +408,11 @@ class _Choice extends StatelessWidget {
 
 /// The task's list as a chip; tap to move the task to another list.
 class _ListPicker extends StatelessWidget {
-  const _ListPicker({required this.list, required this.lists, required this.onPicked});
+  const _ListPicker({
+    required this.list,
+    required this.lists,
+    required this.onPicked,
+  });
 
   final TaskList list;
   final List<TaskList> lists;
@@ -409,7 +435,8 @@ class _ListPicker extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(listLabel(other))),
-                if (other.id == list.id) Icon(Icons.check_rounded, size: 18, color: c.accent),
+                if (other.id == list.id)
+                  Icon(Icons.check_rounded, size: 18, color: c.accent),
               ],
             ),
           ),
@@ -435,7 +462,11 @@ class _ListPicker extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            Icon(Icons.arrow_drop_down_rounded, size: 20, color: paint.textOn(c)),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 20,
+              color: paint.textOn(c),
+            ),
           ],
         ),
       ),

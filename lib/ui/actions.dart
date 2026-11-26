@@ -23,8 +23,12 @@ class TaskActions {
   /// The snackbar offering Undo for each task's completion, to hide it on an untick.
   final Map<String, int> _completionSnacks = {};
 
-  static TaskActions of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<TaskActionsScope>()!.actions;
+  static TaskActions of(BuildContext context) => maybeOf(context)!;
+
+  /// Null outside the home screen, for example in the copy of a row being dragged, which
+  /// lives in the overlay.
+  static TaskActions? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TaskActionsScope>()?.actions;
 
   TadaRepository get _repo => _ref.read(repositoryProvider);
   Celebrations get _celebrations => _ref.read(celebrationsProvider);

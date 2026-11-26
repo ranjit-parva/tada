@@ -85,7 +85,12 @@ class _ListEditorSheetState extends ConsumerState<ListEditorSheet> {
       final list = repo.createList(name, emoji: _emoji, color: _color);
       widget.actions.showView(HomeView.list(list.id));
     } else {
-      repo.updateList(widget.list!.id, name: name, emoji: _emoji, color: _color);
+      repo.updateList(
+        widget.list!.id,
+        name: name,
+        emoji: _emoji,
+        color: _color,
+      );
     }
   }
 
@@ -134,7 +139,10 @@ class _ListEditorSheetState extends ConsumerState<ListEditorSheet> {
                 const SizedBox(width: 14),
                 Expanded(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
                     decoration: BoxDecoration(
                       color: c.chip,
                       borderRadius: BorderRadius.circular(12),
@@ -144,7 +152,10 @@ class _ListEditorSheetState extends ConsumerState<ListEditorSheet> {
                       controller: _name,
                       autofocus: _isNew,
                       textCapitalization: TextCapitalization.sentences,
-                      style: tada.text.inputStyle.copyWith(color: c.ink, fontSize: 17),
+                      style: tada.text.inputStyle.copyWith(
+                        color: c.ink,
+                        fontSize: 17,
+                      ),
                       decoration: const InputDecoration(hintText: 'List name'),
                       onSubmitted: (_) => _save(),
                     ),
@@ -246,7 +257,10 @@ class _EmojiCell extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: selected
-                ? Color.alphaBlend(paint.withValues(alpha: c.isDark ? 0.26 : 0.16), c.surface)
+                ? Color.alphaBlend(
+                    paint.withValues(alpha: c.isDark ? 0.26 : 0.16),
+                    c.surface,
+                  )
                 : null,
             border: Border.all(
               color: selected ? paint : Colors.transparent,
@@ -332,7 +346,10 @@ class ManageListsSheet extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
           child: Row(
             children: [
-              Text('Lists', style: tada.text.sheetTitleStyle.copyWith(color: c.ink)),
+              Text(
+                'Lists',
+                style: tada.text.sheetTitleStyle.copyWith(color: c.ink),
+              ),
               const Spacer(),
               TextButton.icon(
                 key: const ValueKey('manage-new-list'),
@@ -386,7 +403,9 @@ class ManageListsSheet extends ConsumerWidget {
                             list.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tada.text.taskTitleStyle.copyWith(color: c.ink),
+                            style: tada.text.taskTitleStyle.copyWith(
+                              color: c.ink,
+                            ),
                           ),
                         ),
                         Container(
@@ -399,14 +418,19 @@ class ManageListsSheet extends ConsumerWidget {
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          summary.openCount == 0 ? 'Clear' : '${summary.openCount} open',
+                          summary.openCount == 0
+                              ? 'Clear'
+                              : '${summary.openCount} open',
                           style: tada.text.notesStyle.copyWith(color: c.ink3),
                         ),
                         ReorderableDragStartListener(
                           index: i,
                           child: Padding(
                             padding: const EdgeInsets.all(12),
-                            child: Icon(Icons.drag_handle_rounded, color: c.ink3),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: c.ink3,
+                            ),
                           ),
                         ),
                       ],

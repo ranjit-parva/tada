@@ -23,6 +23,7 @@ class ListSwitcher extends ConsumerWidget {
     final actions = TaskActions.of(context);
 
     return Container(
+      width: double.infinity,
       height: 46,
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),

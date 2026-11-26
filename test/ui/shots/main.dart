@@ -8,6 +8,7 @@
 //   editor     the list editor for Groceries
 //   completed  a list with Completed expanded
 //   menu       the ⋮ menu
+//   empty      Today with nothing due (a fresh install without the starter lists)
 //   lists      the Lists sheet (reorder, edit, new)
 //   datepicker the details sheet's "Pick a date…" calendar
 //   finish     ticks "Pay electricity bill" off `tick` ms after start (default 2300), so a
@@ -33,9 +34,11 @@ Future<void> main() async {
   SharedPreferences.setMockInitialValues({});
   final shot = Uri.base.queryParameters['shot'] ?? 'home';
   final clock = FakeClock(DateTime(2026, 11, 26, 10, 30));
-  final repository = shot == 'home'
-      ? TadaRepository.inMemory(clock: clock)
-      : sampleRepository(clock);
+  final repository = switch (shot) {
+    'home' => TadaRepository.inMemory(clock: clock),
+    'empty' => TadaRepository.inMemory(clock: clock, seed: false),
+    _ => sampleRepository(clock),
+  };
   final container = ProviderContainer(
     overrides: [
       clockProvider.overrideWithValue(clock),
@@ -57,7 +60,7 @@ Future<void> main() async {
   final context = navigator.currentContext!;
 
   switch (shot) {
-    case 'today':
+    case 'today' || 'empty':
       actions.showView(const HomeView.today());
     case 'quickadd':
       final bar = _findState<QuickAddBarState>()!;

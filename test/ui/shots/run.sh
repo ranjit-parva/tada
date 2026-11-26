@@ -16,7 +16,7 @@ out=${1:?usage: test/ui/shots/run.sh <out-dir> [shot ...]}
 shift
 shots=("$@")
 if [[ ${#shots[@]} -eq 0 ]]; then
-  shots=(home today quickadd details datepicker editor lists completed menu finish)
+  shots=(home today empty quickadd details datepicker editor lists completed menu finish)
 fi
 port=${PORT:-4341}
 work=${WORK:-$PWD/.dart_tool/ui_shots}

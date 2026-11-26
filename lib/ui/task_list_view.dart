@@ -1,0 +1,218 @@
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:tada/data/data.dart';
+import 'package:tada/state/providers.dart';
+import 'package:tada/theme/tada_theme.dart';
+import 'package:tada/ui/task_tile.dart';
+import 'package:tada/ui/ui_state.dart';
+
+/// The tasks of the current view: open ones (drag to reorder in a list), an empty state,
+/// and "Completed (n)", collapsed until tapped.
+class TaskListView extends ConsumerWidget {
+  const TaskListView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(currentViewProvider);
+    final rows = ref.watch(viewTasksProvider(view));
+    final held = ref.watch(heldTasksProvider);
+    final data = ref.watch(tadaDataProvider);
+    final completedOpen = ref.watch(completedOpenProvider);
+    final tada = context.tada;
+    final c = tada.colors;
+    final open = rows.open;
+    final completed = rows.completed;
+
+    TaskTile tile(Task task, {int? reorderIndex, bool divider = true}) =>
+        TaskTile(
+          key: ValueKey(task.id),
+          task: task,
+          list: data.list(task.listId),
+          showList: view.isToday,
+          leaving: held[task.id]?.leaving ?? false,
+          reorderIndex: reorderIndex,
+          divider: divider,
+        );
+
+    return CustomScrollView(
+      key: PageStorageKey('tasks-${view.listId ?? 'today'}'),
+      slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+        if (open.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(view: view, allDone: completed.isNotEmpty),
+          )
+        else if (view.isToday)
+          SliverList.builder(
+            itemCount: open.length,
+            itemBuilder: (context, i) =>
+                tile(open[i], divider: i < open.length - 1),
+          )
+        else
+          SliverReorderableList(
+            itemCount: open.length,
+            itemBuilder: (context, i) =>
+                tile(open[i], reorderIndex: i, divider: i < open.length - 1),
+            onReorderItem: (from, to) {
+              final ids = [for (final task in open) task.id];
+              ids.insert(to, ids.removeAt(from));
+              ref.read(repositoryProvider).reorderTasks(view.listId!, [
+                for (final id in ids)
+                  if (data.task(id)?.done == false) id,
+              ]);
+            },
+            proxyDecorator: (child, index, animation) => AnimatedBuilder(
+              animation: animation,
+              builder: (context, child) {
+                final t = Curves.easeInOut.transform(animation.value);
+                return Material(
+                  color: c.surface,
+                  elevation: lerpDouble(0, 8, t)!,
+                  shadowColor: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(12),
+                  child: child,
+                );
+              },
+              child: child,
+            ),
+          ),
+        if (completed.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: CompletedHeader(
+              count: completed.length,
+              open: completedOpen,
+              onTap: () => ref.read(completedOpenProvider.notifier).toggle(),
+            ),
+          ),
+          if (completedOpen)
+            SliverList.builder(
+              itemCount: completed.length,
+              itemBuilder: (context, i) =>
+                  tile(completed[i], divider: i < completed.length - 1),
+            ),
+        ],
+        // Room for the snackbar above the quick-add bar.
+        const SliverToBoxAdapter(child: SizedBox(height: 88)),
+      ],
+    );
+  }
+}
+
+/// One friendly line when there's nothing to show.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.view, required this.allDone});
+
+  final HomeView view;
+
+  /// The list has finished tasks, just no open ones.
+  final bool allDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final tada = context.tada;
+    final c = tada.colors;
+    final (emoji, line) = view.isToday
+        ? ('☀️', 'Nothing due today')
+        : allDone
+        ? ('🎉', 'All done here. Nice work.')
+        : ('🌱', 'Nothing here yet. Add a task below.');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 88, 32, 48),
+      child: Column(
+        children: [
+          Text(emoji, style: const TextStyle(fontSize: 44, height: 1.1)),
+          const SizedBox(height: 14),
+          Text(
+            line,
+            key: const ValueKey('empty-state'),
+            textAlign: TextAlign.center,
+            style: tada.text.emptyStyle.copyWith(color: c.ink2),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Completed (n)" with a chevron; the count bumps when it goes up.
+class CompletedHeader extends StatefulWidget {
+  const CompletedHeader({
+    super.key,
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  State<CompletedHeader> createState() => _CompletedHeaderState();
+}
+
+class _CompletedHeaderState extends State<CompletedHeader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _bump = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+  static final Animatable<double> _scale = TweenSequence([
+    TweenSequenceItem(
+      tween: Tween(begin: 1.0, end: 1.2).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 40,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: 1.2, end: 1.0).chain(CurveTween(curve: Curves.easeInOutCubic)),
+      weight: 60,
+    ),
+  ]);
+
+  @override
+  void didUpdateWidget(CompletedHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count > oldWidget.count) _bump.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _bump.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tada = context.tada;
+    final c = tada.colors;
+    final style = tada.text.sectionStyle.copyWith(color: c.ink2);
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      child: InkWell(
+        onTap: widget.onTap,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(tada.shape.pagePadding, 18, 16, 14),
+          child: Row(
+            children: [
+              ScaleTransition(
+                scale: _bump.drive(_scale),
+                alignment: Alignment.centerLeft,
+                child: Text('Completed (${widget.count})', style: style),
+              ),
+              const SizedBox(width: 4),
+              AnimatedRotation(
+                turns: widget.open ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: Icon(Icons.expand_more_rounded, size: 20, color: c.ink2),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

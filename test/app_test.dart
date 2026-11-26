@@ -1,28 +1,25 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:tada/app.dart';
+import 'ui/harness.dart';
 
 void main() {
-  testWidgets('shows the placeholder home', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: TadaApp()));
+  testWidgets('opens on the first list with its starter tasks', (tester) async {
+    final app = Harness(tester);
+    await app.pump();
 
-    expect(find.text('Tada'), findsOneWidget);
-    expect(find.textContaining('Coming soon'), findsOneWidget);
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-title')), findsOneWidget);
+    expect(find.text('My Tasks'), findsOneWidget);
+    expect(find.text('Tap the circle to finish me 🎉'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-add')), findsOneWidget);
   });
 
   testWidgets('builds in dark mode too', (tester) async {
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final app = Harness(tester);
+    await app.pump(brightness: Brightness.dark);
 
-    await tester.pumpWidget(const ProviderScope(child: TadaApp()));
-
-    expect(find.text('Tada'), findsOneWidget);
-    expect(
-      Theme.of(tester.element(find.text('Tada'))).brightness,
-      Brightness.dark,
-    );
+    final title = find.byKey(const ValueKey('header-title'));
+    expect(title, findsOneWidget);
+    expect(Theme.of(tester.element(title)).brightness, Brightness.dark);
   });
 }

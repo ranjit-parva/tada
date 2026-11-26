@@ -242,73 +242,104 @@ Plain `chrome --headless=new --screenshot --window-size=412,915 --virtual-time-b
 
 ## Fun engine
 
-T5's engine in `lib/fun/` makes finishing a task feel good: the check fills and springs, confetti bursts from the check box, a line of micro-copy pops out, quick ticks build a combo with rising chimes, about 1 tick in 20 is a jackpot, and a cleared list gets a full-screen moment. Every effect draws on one overlay layer that ignores pointers, so the row can vanish underneath and the next tap is never blocked.
+T5's engine in `lib/fun/` makes finishing a task feel good, in look B ("Pop"): the check bubble squishes and pops, an emoji fountain with candy blobs bursts from it, a sticker with a bubbly line pops up by the card, quick ticks build a combo with rising pops and level-up stickers, about 1 tick in 20 is a piñata jackpot, and a cleared list lets nine balloons go. Every effect draws on one overlay layer that ignores pointers, so the card can leave underneath and the next tap is never blocked. The prototype (`design/prototype.html`, look B) is the reference for every motion and sound.
 
 What the screens use:
 
 ```dart
 final celebrations = ref.read(celebrationsProvider);
 final calm = ref.watch(funSettingsProvider).calm; // null: follow the platform
+final paint = context.tada.paint(list.color);
 
-TadaCheck(
-  value: task.done,
-  color: list.color,
+JellyCard(
+  done: task.done,
+  tint: paint.base,
   calm: calm,
-  semanticLabel: task.title,
-  onPressDown: (origin) => celebrations.checkPressed(context, origin: origin),
-  onChanged: (done, origin) {
-    // update the task first, then:
-    if (done) {
-      celebrations.taskCompleted(context, origin: origin, color: list.color,
-          doneToday: stats.doneToday, streakDays: stats.streakDays);
-      if (listIsNowEmpty) {
-        celebrations.listCleared(context, listName: list.name, color: list.color);
-      }
-    } else {
-      celebrations.taskUncompleted(context, origin: origin);
-    }
-  },
+  child: card(
+    check: TadaCheck(
+      value: task.done,
+      color: paint.base,
+      calm: calm,
+      semanticLabel: task.title,
+      onPressDown: (origin) => celebrations.checkPressed(context, origin: origin),
+      onChanged: (done, origin) {
+        // update the task first, then:
+        if (done) {
+          celebrations.taskCompletedWithEmoji(context, origin: origin,
+              color: paint.base, emoji: list.emoji,
+              doneToday: stats.doneToday, streakDays: stats.streakDays);
+          if (listIsNowEmpty) {
+            celebrations.listCleared(context, listName: list.name, color: paint.base);
+          }
+        } else {
+          celebrations.taskUncompleted(context, origin: origin);
+        }
+      },
+    ),
+    title: StrikeText(task.title, struck: task.done, style: titleStyle,
+        lineColor: paint.base.withValues(alpha: 0.7), struckColor: c.ink3, calm: calm),
+  ),
 )
-StrikeText(task.title, struck: task.done, style: titleStyle, calm: calm)
-DailyRing(done: stats.doneToday, goal: goal, color: list.color, calm: calm)
-StreakBadge(days: stats.streakDays, lit: stats.doneToday > 0, calm: calm)
+DailyRing(done: stats.doneToday, goal: goal, color: c.isDark ? paint.light : paint.deep,
+    calm: calm, child: emojiBubble) // 64 px around the 52 px bubble
+StreakBadge(days: stats.streakDays, lit: stats.doneToday > 0, background: c.surface,
+    shadowColor: paint.base, calm: calm)
+ref.listen(comboStepProvider, (_, step) { if (step == 5) sweepPageHue(); });
 ```
 
-- `TadaCheck` animates at once on tap (the parent then updates `value`); a changed `value` (undo) animates back. `origin` is its centre in global coordinates, ready for the engine.
-- `celebrations.lastMessage` holds the line just chosen ("Nice.", "×3 · On a roll!"), for an Undo snackbar. If the snackbar shows it, set `CelebrationStyle(floatingMessage: false)` so it isn't shown twice.
-- `DailyRing` takes `segmented: true` and `segmentColors` (one per done task) for a ring painted in the lists' colours, and a `child` in its centre; it spins once when it fills.
-- Read `celebrationsProvider` once at startup (for example in the home screen's `initState`): that preloads the sounds.
+- `TadaCheck` is B's glossy bubble (28 px, 2.5 px ring in the list colour). It squashes the moment a finger lands, then fills, springs and pops its white check on a tick, and drains on an untick. It animates at once (the parent then updates `value`; a changed `value`, such as Undo, animates back), and `origin` is its centre, ready for the engine. `onPressDown` fires once the press is a tap, so a scroll that starts on a check stays silent.
+- `taskCompletedWithEmoji` is `taskCompleted` plus the list's emoji, two of the fountain's eight. Its default body forwards to `taskCompleted`, so fakes that override only that keep working.
+- `JellyCard` wobbles the card (1.04 x 0.97, 0.99 x 1.02, rest; 420 ms) and flashes the list tint at 35% (300 ms), 60 ms after the tick.
+- `StreakBadge` is a white pill "🔥 6" with a gold border on days 7, 30 and 100; the day's first tick wiggles the flame and flips the number. `DailyRing` has a white track and spins once when it fills.
+- `comboStepProvider` holds the latest tick's combo step: 1 alone, 2 to 8 in a combo, and an untick steps it back.
+- The sticker carries the fun line, so the snackbar only says "Done: <title>" with Undo. `celebrations.lastMessage` still holds the line.
+- Colours: the calls pass the list's base colour. The engine reads its deep and light shades and the candy complements from the look's palette in `lib/theme/` (`FunPaint`), and derives them only when the theme has none.
+- Read `celebrationsProvider` once at startup (the home screen's `initState`): that preloads the sounds and warms up the web's emoji font.
 
-Settings (`lib/fun/fun_settings.dart`): `funSettingsProvider` holds `FunSettings(sound, haptics, calm)`, saved with `shared_preferences` under `fun.sound`, `fun.haptics` and `fun.calm`. `calm` is `null` until the user picks, which follows the platform's reduce-motion setting; show the toggle as `settings.calmIn(context)`. Change them with `ref.read(funSettingsProvider.notifier).setSound(bool)`, `setHaptics(bool)` and `setCalm(bool?)`. Calm mode: no particles, washes or labels, a 120 ms check, one soft sound.
+| Moment | What | Sound, haptic |
+| --- | --- | --- |
+| finger down | bubble squashes 1.18 x 0.84 | squish, light |
+| tick | fill, spring, check pops; fountain at 30 ms; sticker at 180 ms | pop, click, blip; medium |
+| quick ticks | pops climb 0 2 4 5 7 9 11 12 semitones; +8 blobs a step | pop of the step |
+| day's first tick | the streak lights | streak pop at 160 ms |
+| jackpot | creature bounces up, wiggles, bursts at 1.45 s into emoji rain | toy piano, sparkle; heavy, light |
+| list cleared | after 700 ms nine balloons rise and pop; "All done! 🎈" | toot, pentatonic pops; light x5 |
+| untick | the check drains | undo, selection click |
 
-The look (`lib/fun/fun_style.dart`): `celebrationStyleProvider` returns a `CelebrationStyle`: the bursts (`BurstSpec`: count, shapes, palette, speed, gravity, drag, spin, life, size, fade, emoji), the palette builder, the copy, combo window and top step, jackpot odds, volumes and the cleared-list timing. The engine reads it at every call; the defaults are neutral confetti in the list's colours until the look is picked.
+Jackpots: 1 in 20 per eligible tick, never twice within 8 ticks, guaranteed by the 30th (`JackpotRoller`, seedable); a re-tick after an untick never rolls. Combos: within 3 s of the last tick, up to x8.
+
+Settings (`lib/fun/fun_settings.dart`): `funSettingsProvider` holds `FunSettings(sound, haptics, calm)`, saved with `shared_preferences` under `fun.sound`, `fun.haptics` and `fun.calm`. `calm` is `null` until the user picks, which follows the platform's reduce-motion setting; show the toggle as `settings.calmIn(context)`. Change them with `ref.read(funSettingsProvider.notifier).setSound(bool)`, `setHaptics(bool)` and `setCalm(bool?)`. Calm mode, as the shared rules say: no particles, stickers or overlays, a 120 ms check, no sound; haptics stay light.
+
+The style (`lib/fun/fun_style.dart`): `celebrationStyleProvider` returns a `CelebrationStyle` whose defaults are look B: the fountain and blob bursts (`BurstSpec`: count, shapes, speed, gravity, spin, life, size, fade, emoji, stagger), the piñata's creatures and rain, the balloons, the copy, combo and jackpot rules, volumes, fonts (Fredoka, Nunito) and timings. The engine reads it at every call.
 
 | File | What |
 | --- | --- |
 | `celebrations.dart` | the contract and `celebrationsProvider` |
-| `fun_engine.dart` | `FunEngine`: decides combo, jackpot and copy; schedules effects, sounds, haptics |
-| `fun_layer.dart` | `FunLayer`, the overlay; effects: burst, ring, wash, label, card, delayed callback |
+| `fun_engine.dart` | `FunEngine`: combo, jackpot and copy; schedules effects, sounds, haptics |
+| `fun_layer.dart` | `FunLayer`, the overlay; burst, sticker, piñata, balloon, cleared-text effects |
 | `particles.dart` | `ParticleSystem` (one `CustomPainter`, capped at 140) and `BurstSpec` |
-| `combo.dart`, `jackpot.dart`, `copy_deck.dart` | combo tracker, seedable jackpot roller, copy rotation |
+| `fun_paint.dart` | a list colour's shades and complements, read from the look's palette |
+| `combo.dart`, `jackpot.dart`, `copy_deck.dart` | combo tracker and `comboStepProvider`, jackpots, copy |
 | `fun_sounds.dart`, `sound_backend_*.dart` | Web Audio in the browser, low-latency `audioplayers` on Android |
 | `fun_haptics.dart` | `HapticFeedback` on phones, nothing on the web |
-| `check_circle.dart`, `strike_text.dart`, `daily_ring.dart`, `streak_badge.dart` | the widgets |
+| `check_circle.dart`, `strike_text.dart`, `jelly_card.dart` | the task card's widgets |
+| `daily_ring.dart`, `streak_badge.dart` | the header's widgets |
 | `playground_main.dart` | the playground |
 
-Sounds: `tool/make_sounds.py` (Python stdlib) renders every WAV in `assets/sounds/` from recipes (oscillators, notes, glides, envelopes, filters), 44.1 kHz mono, peaks at -12 dBFS or below. To add one: add a recipe, run `python3 tool/make_sounds.py`, add a `FunSound` value named like the file and play it with `sounds.play(FunSound.name)`. Browsers allow sound only after the first tap on the page, and `tool/shot.sh` mutes Chrome.
+Sounds: `tool/make_sounds.py` (Python stdlib) renders every WAV in `assets/sounds/` from the prototype's WebAudio recipes (its `voice()` and `noise()`: oscillators, glides, envelopes, filters, vibrato, the 0.55 master gain), 44.1 kHz mono, never above -12 dBFS: `pop_1` to `pop_8`, `squish`, `streak`, `undo`, `pinata`, `sparkle` and `toot`. To add one: add a recipe, run `python3 tool/make_sounds.py`, add a `FunSound` value named like the file and play it from the engine. Browsers allow sound only after the first tap on the page, and `tool/shot.sh` mutes Chrome.
 
-To add a celebration: add a member with a default body to `Celebrations` (it stays additive), implement it in `FunEngine` by adding effects to `FunLayer.of(context)` (`BurstEffect`, `RingEffect`, `WashEffect`, `LabelEffect`, `CardEffect`, or a new `FunEffect`), and give it a button and a `?demo=` name in the playground.
+To add a celebration: add a member with a default body to `Celebrations` (it stays additive), implement it in `FunEngine` by adding effects to `FunLayer.of(context)` (`BurstEffect`, `StickerEffect`, `PinataEffect`, `BalloonEffect`, `ClearedTextEffect`, or a new `FunEffect`), and give it a button and a `?demo=` name in the playground.
 
-Playground: buttons for each celebration, colours, sound, haptics and calm, without touching the screens.
+Playground: the sample list on the app's own theme (`lookProvider`), with buttons for each celebration, the list colours, sound, haptics and calm.
 
 ```sh
 flutter run -t lib/fun/playground_main.dart -d web-server --web-hostname 127.0.0.1 --web-port 4351
 flutter build web --release --no-web-resources-cdn \
   -t lib/fun/playground_main.dart -o build/playground   # then serve build/playground on 4351
-SETTLE_MS=1700 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot&slow=8" "$SCRATCH/jackpot.png"
+SETTLE_MS=7900 tool/shot.sh "http://127.0.0.1:4351/?demo=jackpot&slow=3" "$SCRATCH/jackpot.png"
 ```
 
-`?demo=check|combo|jackpot|cleared|undo|emoji|calm` plays one 500 ms after the first frame; `?slow=8` plays everything 8 times slower, so a shot catches a burst mid-flight reliably (`?demo=check&slow=8` with `SETTLE_MS=1700` is about 150 ms in); `?color=iris|sky|mint|tangerine|rose|sunflower` sets the list colour.
+`?demo=check|combo|jackpot|cleared|undo|calm` plays one 2.5 s after load (`?wait=` changes that; the web fetches its emoji font meanwhile), `?slow=3` plays everything 3 times slower so a shot catches a moment mid-flight, and `?color=violet|blue|orange|teal|pink|yellow` picks the list colour.
 
 In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSoundsProvider.overrideWithValue(SilentFunSounds())], ...)`, or replace the whole engine with `celebrationsProvider.overrideWithValue(fake)`. The real engine is safe in widget tests too (it is silent under `flutter test`); `pumpAndSettle` waits for its effects to finish.
 

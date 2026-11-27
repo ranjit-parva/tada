@@ -1,1 +1,1 @@
-Scripts: dev.sh (hot reload), mac.sh (release build in a phone-sized Chrome window), shot.sh (headless screenshot). T1 wrote them; T6 polishes mac.sh.
+Scripts (T1 wrote them, T6 owns the Mac ones): mac.sh installs or updates Tada on the Mac (a LaunchAgent serving the release build on 127.0.0.1:4321 with serve.py, and ~/Applications/Tada.app), dev.sh (hot reload on 4320), shot.sh (headless screenshot), mirror_noto.py (the emoji fonts in web/fonts/noto), icon/ (the app icon and its renderer), make_sounds.py (T5's sounds).

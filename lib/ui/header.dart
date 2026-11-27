@@ -309,8 +309,7 @@ class _ToggleEntryState extends State<_ToggleEntry> {
       builder: (context, ref, _) {
         final on = widget.read(ref, context);
         return Semantics(
-          toggled: on,
-          label: widget.label,
+          toggled: on, // the label comes from the row's text
           child: InkWell(
             onTap: () => widget.write(!on),
             child: SizedBox(

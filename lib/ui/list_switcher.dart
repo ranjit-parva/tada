@@ -297,6 +297,7 @@ class _BubbleTabState extends State<_BubbleTab> {
       ),
       child: Tooltip(
         message: widget.name,
+        excludeFromSemantics: true, // the Semantics below says the name once
         child: Semantics(
           label: widget.name,
           selected: widget.selected,
@@ -359,6 +360,7 @@ class _NewListBubble extends StatelessWidget {
     final size = tada.shape.tabBubble;
     return Tooltip(
       message: 'New list',
+      excludeFromSemantics: true,
       child: Semantics(
         label: 'New list',
         button: true,

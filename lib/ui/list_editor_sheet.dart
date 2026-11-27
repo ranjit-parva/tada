@@ -248,6 +248,7 @@ class _EmojiCell extends StatelessWidget {
       selected: selected,
       button: true,
       label: emoji,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),

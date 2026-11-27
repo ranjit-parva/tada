@@ -83,6 +83,7 @@ import 'package:tada/state/providers.dart';  // providers
 | `listTasksProvider(listId)` | `ListTasks` | `open` in the user's order (new on top), `completed` newest first |
 | `taskProvider(taskId)` | `Task?` | for a details sheet; null once deleted |
 | `todayProvider` | `TodayView` | `overdue` then `dueToday`, from every list; `all`, `count` |
+| `weekProvider` | `WeekView` | overdue, then today and the next 6 days, by day; `days`, `all` |
 | `statsProvider` | `Stats` | `doneToday`, `streakDays`, `bestStreak`, `totalDone` |
 | `quickAddParserProvider` | `QuickAddParser` | `.parse(text)`; knows today and the lists for `#name` |
 | `todayDateProvider` | `LocalDate` | today; moves on at midnight, so Today and stats roll over |
@@ -366,14 +367,14 @@ In tests, swap the sound and haptic players: `ProviderScope(overrides: [funSound
 
 ## Screens and looks
 
-T4 `screens` owns `lib/ui/` and `lib/theme/`. The app is one screen, `HomeScreen` (`lib/ui/home_screen.dart`), top to bottom: `HomeHeader` (the list's bubble in the daily ring, title, streak, ⋮ menu; `header.dart`), `ListSwitcher` (emoji bubbles, Today first, no names: the header says it), `TaskListView` (task cards, an empty state, "Completed (n)"), `QuickAddBar`; the snackbar floats above the bar. Sheets: task details (`task_details_sheet.dart`), the list editor and the Lists sheet (`list_editor_sheet.dart`).
+T4 `screens` owns `lib/ui/` and `lib/theme/`. The app is one screen, `HomeScreen` (`lib/ui/home_screen.dart`), top to bottom: `HomeHeader` (the list's bubble in the daily ring, title, streak, ⋮ menu; `header.dart`), `ListSwitcher` (emoji bubbles: Today, This week, then the lists; no names: the header says it), `TaskListView` (task cards, an empty state, "Completed (n)"), `QuickAddBar`; the snackbar floats above the bar. Sheets: task details (`task_details_sheet.dart`), the list editor and the Lists sheet (`list_editor_sheet.dart`).
 
 The app wears look B, Pop (`popLook` in `lib/theme/looks.dart`; `lookProvider` returns it). Every visual choice comes from the look (`TadaLook`, `lib/theme/tada_look.dart`), so a look is mostly tokens:
 
 | Token class | Holds |
 | --- | --- |
 | `TadaColors` | light and dark: page, surface, ink 1-3, danger, accent; page, chip, shadow tints |
-| `ListPaint` | one per `ListColor` (B's candy: base, deep, light), plus `todayPaint` (Lemon) |
+| `ListPaint` | each `ListColor`'s candy (base, deep, light); `todayPaint` Lemon, `weekPaint` Sky |
 | `TadaType` | Fredoka (display) and Nunito (body), variable weights; roles listTitle to snack |
 | `TadaShape` | cards, check, chips, bubbles, ring, quick-add bar, sheet and snackbar radii |
 | `TadaMotion` | hold 1000 ms (calm 600), then away (0.92, 24 px down, 260 ms) and close (300 ms) |
@@ -385,7 +386,8 @@ Variants a look picks: `SwitcherStyle` (tabs, bubbles, cartridges), `ChipStyle` 
 - T5's widgets: `TadaCheck`, `StrikeText` (with the list's 70% marker line), `DailyRing` (around the header bubble, with `child`, the list's deep shade on white, its light shade in dark), `StreakBadge` (on `colors.surface`, shadowed in the list's colour in light and black in dark), and `JellyCard` around every task card. In Pop the fun line is T5's sticker, so after a tick the snackbar says "Done: <task>" with Undo; `TaskActions` passes the list's emoji with `taskCompletedWithEmoji`; at a ×5 combo the page's hue sweeps once (`HomeScreen` listens to `comboStepProvider`: only on the way up, never in calm mode).
 - A just-cleared list (or Today): `TaskActions` marks it in `justClearedProvider` while the engine's balloons and "All done!" play (about 4 s), and its `EmptyState` fades in once those words are gone instead of saying it twice.
 - Dark Today glows amber into bubblegum (`TadaColors.todayGlow`), since lemon over the purple page turns olive.
+- This week (`HomeView.week()`, the 🗓️ Sky bubble right after Today) shows `weekProvider`: a rolling week, today and the next six days, so it's as useful on a Saturday. `WeekSliver` (`week_list.dart`) puts the cards under small `WeekDayHeader`s (Overdue, Today, Tomorrow, then "Sat 28 Nov", each with its open count; days with nothing due are left out), and a day's header leaves with its last card. Otherwise it works like Today (`HomeView.isSmart` covers both): each card shows its list's emoji, quick add goes to the first list due today unless a date was typed (beyond the week, the snackbar says where it went), an empty week is the cleared moment, Completed shows what was finished today, and "Nothing due this week 🏝️" is its empty state.
 - `TaskActions` (`lib/ui/actions.dart`) does what the screens do to tasks and lists, with the celebration calls and the Undo snackbars. A ticked card is held by `heldTasksProvider` (`lib/ui/ui_state.dart`), merged back into its place by `viewTasksProvider`, and leaves for Completed after the hold.
 - Reordering: in a list (not Today), a card drags by its grip (`DragGrip`, six dots at its right), which shows while a mouse is over the card on a computer (`hasMouse(Theme.of(context).platform)`: macOS, Windows, Linux, so also Chrome on the Mac). It drags at once; a click on it doesn't open the task, and a sideways drag on the card still deletes. On phones there's no grip: a long press anywhere on the card drags it. The Lists sheet does the same: its grip drags at once, a long press on a row too.
 - Theme mode (system, light, dark) is `themeModeProvider`, saved in `shared_preferences` under `ui.themeMode`.
-- Screenshots of every state: `test/ui/shots/run.sh "$SCRATCH/shots"` builds `test/ui/shots/main.dart` (the real app on sample data, one state per `?shot=`: home, today, empty, quickadd, details, datepicker, editor, lists, completed, menu, finish), serves it on 4341 and shoots each light and dark, plus a wide window (about 2 minutes). `test/ui/flows_test.dart` covers the flows with taps.
+- Screenshots of every state: `test/ui/shots/run.sh "$SCRATCH/shots"` builds `test/ui/shots/main.dart` (the real app on sample data, one state per `?shot=`: home, today, week, weekempty, empty, quickadd, details, datepicker, editor, lists, completed, menu, finish), serves it on 4341 and shoots each light and dark, plus a wide window (about 2 minutes). `test/ui/flows_test.dart` covers the flows with taps.

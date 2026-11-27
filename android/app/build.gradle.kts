@@ -6,10 +6,14 @@ plugins {
 
 android {
     namespace = "dev.ranjit.tada"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 (due-date reminders) compiles against API 37 and needs
+    // the app to as well; targetSdk stays Flutter's default.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications schedules with java.time, desugared for older Androids.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +50,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

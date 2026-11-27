@@ -193,8 +193,23 @@ void main() {
     await tester.tap(_checkOf('Haircut'));
     await tester.pump(const Duration(milliseconds: 50));
     expect(app.celebrations.calls.last, 'cleared This week');
+    // While the engine's own "All done!" plays, the empty state keeps quiet...
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 600));
+    double opacity() => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.text('Nothing due this week'),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(opacity(), 0);
+    // ...then fades in.
     await app.settle();
-    expect(find.text('Nothing due this week'), findsOneWidget);
+    expect(opacity(), 1);
     expect(find.text('🏝️'), findsOneWidget);
     expect(find.text('Completed (2)'), findsOneWidget);
   });

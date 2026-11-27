@@ -149,7 +149,10 @@ class _WeekDayHeaderState extends ConsumerState<WeekDayHeader>
       fontSize: (tada.text.sectionStyle.fontSize ?? 15) + 1,
     );
 
-    final header = Padding(
+    // Animated: when the first day goes, the next one moves up into its place.
+    final header = AnimatedPadding(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
       padding: card
           ? EdgeInsets.fromLTRB(
               tada.shape.rowInset + 8,

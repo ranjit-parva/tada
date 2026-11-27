@@ -3,6 +3,4 @@
     <!-- Pop's light page under the first list (Grape at 10% over white), so the splash
          hands over to the app without a flash. -->
     <color name="splash_background">#FFF2EFFF</color>
-    <!-- Reminders: the notification's accent (Grape). -->
-    <color name="notification_accent">#FF7C5CFF</color>
 </resources>

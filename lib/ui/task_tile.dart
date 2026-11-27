@@ -18,8 +18,10 @@ import 'package:tada/ui/task_details_sheet.dart';
 
 /// One task: its check, its title (struck through when done), one line of notes and its
 /// chips, as a flat row or a card ([RowStyle]). Tap opens the details; swipe either way
-/// deletes (with Undo); a long press drags it when [reorderIndex] is set. When [leaving]
-/// turns true it goes away as the look says ([TadaMotion]) and its gap closes.
+/// deletes (with Undo). When [reorderIndex] is set it can be dragged to a new place: by its
+/// grip, which shows while a mouse is over it (desktop and the web on a computer), or by a
+/// long press anywhere on it (phones). When [leaving] turns true it goes away as the look
+/// says ([TadaMotion]) and its gap closes.
 class TaskTile extends ConsumerStatefulWidget {
   const TaskTile({
     super.key,
@@ -59,6 +61,9 @@ class _TaskTileState extends ConsumerState<TaskTile>
   /// The part of [_exit] spent going away (the rest closes the gap).
   double _awayShare = 0;
   Curve _awayCurve = Curves.easeInBack;
+
+  /// A mouse is over the row: its grip shows.
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -181,6 +186,15 @@ class _TaskTileState extends ConsumerState<TaskTile>
       ],
     );
 
+    // A mouse drags by the grip (the dragged copy, without actions, keeps it showing).
+    final grip =
+        widget.reorderIndex != null && hasMouse(Theme.of(context).platform)
+        ? DragGrip(
+            index: widget.reorderIndex!,
+            visible: _hovered || actions == null,
+          )
+        : null;
+
     final Widget content;
     if (card) {
       content = _cardContent(
@@ -188,9 +202,10 @@ class _TaskTileState extends ConsumerState<TaskTile>
         check,
         text,
         markerEmoji ? list!.emoji : null,
+        grip,
       );
     } else {
-      content = _flatContent(tada, check, text, chips.isNotEmpty);
+      content = _flatContent(tada, check, text, chips.isNotEmpty, grip);
     }
 
     Widget tile = Material(
@@ -236,6 +251,13 @@ class _TaskTileState extends ConsumerState<TaskTile>
       );
     }
 
+    if (grip != null) {
+      tile = MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: tile,
+      );
+    }
     if (widget.reorderIndex != null) {
       tile = ReorderableDelayedDragStartListener(
         index: widget.reorderIndex!,
@@ -298,6 +320,7 @@ class _TaskTileState extends ConsumerState<TaskTile>
     Widget check,
     Widget text,
     String? emoji,
+    Widget? grip,
   ) {
     final shape = tada.shape;
     // The check's tap target (44) reaches into the padding around the visible circle.
@@ -322,7 +345,7 @@ class _TaskTileState extends ConsumerState<TaskTile>
               padding: const EdgeInsets.only(left: 8),
               child: Text(emoji, style: const TextStyle(fontSize: 20)),
             ),
-          SizedBox(width: spill),
+          grip ?? SizedBox(width: spill),
         ],
       ),
     );
@@ -335,6 +358,7 @@ class _TaskTileState extends ConsumerState<TaskTile>
     Widget check,
     Widget text,
     bool hasChips,
+    Widget? grip,
   ) {
     final shape = tada.shape;
     final titleTop = (shape.rowMinHeight - 22) / 2;
@@ -351,12 +375,70 @@ class _TaskTileState extends ConsumerState<TaskTile>
             padding: EdgeInsets.only(
               top: titleTop,
               bottom: !hasChips && widget.task.notes.isEmpty ? titleTop : 14,
-              right: 16,
+              right: grip == null ? 16 : 4,
             ),
             child: text,
           ),
         ),
+        if (grip != null)
+          Padding(
+            padding: EdgeInsets.only(
+              top: (shape.rowMinHeight - 44) / 2,
+              right: 8,
+            ),
+            child: grip,
+          ),
       ],
+    );
+  }
+}
+
+/// Whether [platform] is used with a mouse or trackpad (a computer, or the web on one), where
+/// rows show a grip to drag by; on phones a long press drags instead.
+bool hasMouse(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.android ||
+  TargetPlatform.iOS ||
+  TargetPlatform.fuchsia => false,
+  TargetPlatform.macOS ||
+  TargetPlatform.windows ||
+  TargetPlatform.linux => true,
+};
+
+/// The handle a mouse drags a row by, at once (a long press anywhere on the row works too).
+/// It shows when [visible]: the pointer is over the row. Clicking it doesn't open the row.
+class DragGrip extends StatelessWidget {
+  const DragGrip({super.key, required this.index, required this.visible});
+
+  /// The row's index in its reorderable list.
+  final int index;
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tada.colors;
+    return ReorderableDragStartListener(
+      index: index,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {},
+          child: SizedBox(
+            key: const ValueKey('drag-grip'),
+            width: 28,
+            height: 44,
+            child: AnimatedOpacity(
+              opacity: visible ? 1 : 0,
+              duration: const Duration(milliseconds: 150),
+              child: Icon(
+                Icons.drag_indicator_rounded,
+                size: 20,
+                color: c.ink3,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

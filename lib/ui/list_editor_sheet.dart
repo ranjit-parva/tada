@@ -382,59 +382,72 @@ class ManageListsSheet extends ConsumerWidget {
             itemBuilder: (context, i) {
               final summary = lists[i];
               final list = summary.list;
-              return Material(
+              // The handle drags at once (a mouse); a long press on the row too (a finger).
+              return ReorderableDelayedDragStartListener(
                 key: ValueKey(list.id),
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: () => showListEditor(context, actions, list: list),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 32,
-                          child: Text(
-                            list.emoji.isEmpty ? '•' : list.emoji,
-                            style: const TextStyle(fontSize: 20),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            list.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tada.text.taskTitleStyle.copyWith(
-                              color: c.ink,
+                index: i,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () => showListEditor(context, actions, list: list),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 32,
+                            child: Text(
+                              list.emoji.isEmpty ? '•' : list.emoji,
+                              style: const TextStyle(fontSize: 20),
                             ),
                           ),
-                        ),
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: tada.paint(list.color).base,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          summary.openCount == 0
-                              ? 'Clear'
-                              : '${summary.openCount} open',
-                          style: tada.text.notesStyle.copyWith(color: c.ink3),
-                        ),
-                        ReorderableDragStartListener(
-                          index: i,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Icon(
-                              Icons.drag_handle_rounded,
-                              color: c.ink3,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              list.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tada.text.taskTitleStyle.copyWith(
+                                color: c.ink,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: tada.paint(list.color).base,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            summary.openCount == 0
+                                ? 'Clear'
+                                : '${summary.openCount} open',
+                            style: tada.text.notesStyle.copyWith(color: c.ink3),
+                          ),
+                          ReorderableDragStartListener(
+                            index: i,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.grab,
+                              child: GestureDetector(
+                                // A click on the handle doesn't open the list.
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {},
+                                child: Padding(
+                                  key: ValueKey('list-grip-${list.id}'),
+                                  padding: const EdgeInsets.all(12),
+                                  child: Icon(
+                                    Icons.drag_indicator_rounded,
+                                    color: c.ink3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

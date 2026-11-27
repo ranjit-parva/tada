@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -206,33 +207,34 @@ void main() {
       expect(find.text('Completed (3)'), findsOneWidget);
     });
 
-    testWidgets('a ×5 combo sweeps the page\'s hue once; stepping back does not', (
-      tester,
-    ) async {
-      final app = Harness(tester);
-      await app.pump();
-      final combo = _container(tester).read(comboStepProvider.notifier);
-      Finder sweep() => find.descendant(
-        of: find.byType(HomeScreen),
-        matching: find.byType(ColorFiltered),
-      );
+    testWidgets(
+      'a ×5 combo sweeps the page\'s hue once; stepping back does not',
+      (tester) async {
+        final app = Harness(tester);
+        await app.pump();
+        final combo = _container(tester).read(comboStepProvider.notifier);
+        Finder sweep() => find.descendant(
+          of: find.byType(HomeScreen),
+          matching: find.byType(ColorFiltered),
+        );
 
-      combo.set(4);
-      await tester.pump();
-      combo.set(5);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(sweep(), findsOneWidget);
-      await tester.pumpAndSettle();
-      expect(sweep(), findsNothing);
+        combo.set(4);
+        await tester.pump();
+        combo.set(5);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(sweep(), findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(sweep(), findsNothing);
 
-      combo.set(6);
-      await tester.pump();
-      combo.set(5); // an untick steps back to ×5
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(sweep(), findsNothing);
-    });
+        combo.set(6);
+        await tester.pump();
+        combo.set(5); // an untick steps back to ×5
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(sweep(), findsNothing);
+      },
+    );
 
     testWidgets('calm mode never sweeps the hue', (tester) async {
       final app = Harness(tester);
@@ -306,8 +308,69 @@ void main() {
 
     final open = app.data.tasksIn(app.firstList.id).open;
     expect(open.first.title, _third);
+    // Phones drag by a long press; no grips.
+    expect(find.byKey(const ValueKey('drag-grip')), findsNothing);
     await app.settle();
   });
+
+  testWidgets(
+    'with a mouse, a card shows its grip on hover and drags by it at once',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        final app = Harness(tester);
+        await app.pump();
+        Finder card(String title) => find.widgetWithText(TaskTile, title);
+        Finder gripOf(String title) => find.descendant(
+          of: card(title),
+          matching: find.byKey(const ValueKey('drag-grip')),
+        );
+        double shown(String title) => tester
+            .widget<AnimatedOpacity>(
+              find.descendant(
+                of: gripOf(title),
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity;
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(200, 600));
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        expect(shown(_third), 0);
+        await mouse.moveTo(tester.getCenter(card(_third)));
+        await tester.pumpAndSettle();
+        expect(shown(_third), 1);
+        expect(shown(_first), 0);
+
+        // A click on the grip doesn't open the task.
+        await tester.tap(gripOf(_third), kind: PointerDeviceKind.mouse);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsNothing);
+
+        // Press, move, release: no long press needed.
+        final drag = await tester.startGesture(
+          tester.getCenter(gripOf(_third)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        for (var i = 0; i < 10; i++) {
+          await drag.moveBy(const Offset(0, -20));
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        final open = app.data.tasksIn(app.firstList.id).open;
+        expect(open.map((t) => t.title), [_third, _first, _second]);
+        expect(app.data.task(open.first.id)!.done, isFalse);
+        await app.settle();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets('switching lists shows their tasks; Today shows what is due', (
     tester,

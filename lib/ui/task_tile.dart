@@ -302,7 +302,9 @@ class _TaskTileState extends ConsumerState<TaskTile>
             ),
           );
         }
+        // Clipped only while it leaves: at rest the card's shadow may fall past the row.
         return ClipRect(
+          clipBehavior: t > 0 ? Clip.hardEdge : Clip.none,
           child: Align(
             alignment: Alignment.topCenter,
             heightFactor: 1 - close,

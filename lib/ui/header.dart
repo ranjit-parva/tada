@@ -225,18 +225,15 @@ class CalmChip extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 2),
             child: Container(
-              height: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
                 color: tada.chipFill(paint),
                 borderRadius: BorderRadius.circular(10),
               ),
-              alignment: Alignment.center,
               child: Text(
                 '🌙 Calm',
                 style: tada.text.chipStyle.copyWith(
                   color: paint.textOn(tada.colors),
-                  height: 1.2,
                 ),
               ),
             ),

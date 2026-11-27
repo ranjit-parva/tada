@@ -290,7 +290,7 @@ The copy is `~/Library/Application Support/Tada/apk/tada-<version>-<commit>.apk`
 Release builds are signed with this Mac's Android debug key, Flutter's template default (`signingConfig = signingConfigs.getByName("debug")` in `android/app/build.gradle.kts`), so the repo holds no keystore and nothing asks for a password. Certificate SHA-256 `b5:7e:94:77:9b:be:bd:2a:3d:ce:da:98:f7:6f:48:54:ea:ba:a0:51:96:6d:28:32:91:a2:fd:5b:fe:c3:aa:2f` (`apksigner verify --print-certs <apk>`).
 
 - Android installs an update only over an app signed with the same key: keep `~/.android/debug.keystore` and back it up. If it's lost, Tada has to be uninstalled from the phone (and its tasks with it) before a build with a new key goes on.
-- Each update needs a higher build number: bump the `+N` in pubspec.yaml's `version:` (0.1.0+1 is the first APK; the name before `+` is what Android shows).
+- Each update needs a higher build number: bump the `+N` in pubspec.yaml's `version:` (0.1.0+1 was the first APK, 0.1.1+2 the next; the name before `+` is what Android shows).
 - To update: bump the version, `tool/apk.sh`, then install the new APK over the old one (`adb install -r <apk>` over USB, or open the file on the phone). Tasks, settings and scheduled reminders stay.
 
 ### What's Android-specific
@@ -324,11 +324,11 @@ The seam is the repository's `changes` stream: `ReminderSync` follows it, so not
 | it's unticked (or Undo) | scheduled again, and the next occurrence's reminder cancelled |
 | it's deleted, or its list is | cancelled; Undo schedules it again |
 | Tada starts | everything due is scheduled again (a force-stop drops alarms but not the plugin's list of them), leftovers cancelled; shown reminders of finished tasks cleared |
-| Tada comes back to the front | a new time zone, or exact alarms allowed or taken away in Settings, schedules everything again |
+| Tada comes back to the front | a new time zone, or exact alarms allowed or taken away, schedules everything again |
 | the phone reboots, or Tada is updated | the plugin's receiver schedules them again, without opening Tada |
 
 - The permission is asked once (`reminders.askedPermission` in `shared_preferences`), at the first time set, never at launch (the starter tasks have no times). Declined, reminders are still scheduled and show once notifications are allowed in Settings.
-- Exact or not: Android 14+ doesn't give new apps exact alarms. Tada uses exact ones when the user allows them (Settings > Apps > Tada > Alarms & reminders) and inexact ones otherwise, which Android may deliver up to 75% of the lead time late, at most an hour (a reminder set an hour ahead can come 45 minutes late; in practice it's usually sooner). In the emulator an inexact reminder set two minutes ahead came 1:40 late, an exact one on the minute.
+- On the minute: the manifest declares `USE_EXACT_ALARM`, which Android 13+ grants at install with nothing for the user to switch on (Google Play keeps it for alarm and calendar apps; Tada is sideloaded and never goes through Play), and `SCHEDULE_EXACT_ALARM` up to Android 12L, where it's allowed by default. Without them, Android 14+ would give Tada only inexact alarms, which may come up to 75% of the lead time late, at most an hour (in the emulator, 1:40 late for a reminder set two minutes ahead). If exact alarms are ever refused, Tada still falls back to inexact ones. In the emulator, 0.1.1 rang on the minute without touching Settings.
 - Channel "Reminders" (high importance: sound and a heads-up), category reminder, Grape accent, status-bar icon `res/drawable/ic_stat_tada.xml` (Tada's check).
 - The web gets `NoReminderBackend`: nothing is scheduled (a tab can't wake up at a due time).
 - Tests: `test/reminders/` (`reminder_plan_test.dart`, `reminder_sync_test.dart`, with a fake phone).
@@ -347,7 +347,7 @@ $adb exec-out screencap -p > "$SCRATCH/tada.png"                 # look at it
 $adb shell input tap 106 632                                     # first task's check, 1080x2400
 $adb shell dumpsys alarm | grep -A2 'dev.ranjit.tada}'           # scheduled reminders
 $adb shell dumpsys notification --noredact | grep -A30 'pkg=dev.ranjit.tada'
-$adb shell appops set dev.ranjit.tada SCHEDULE_EXACT_ALARM allow # try exact alarms
+$adb shell dumpsys package dev.ranjit.tada | grep EXACT_ALARM  # USE_EXACT_ALARM: granted=true
 $adb logcat -d -b crash                                          # crashes
 $adb emu kill                                                    # stop it
 ```

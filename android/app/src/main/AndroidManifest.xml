@@ -1,11 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Due-date reminders (lib/reminders/): show them (Android 13+ asks the first time a
          task gets a time), set them again after a reboot or an update, and ring on the
-         minute when the user allows exact alarms (otherwise Android may run them a little
-         late). -->
+         minute. USE_EXACT_ALARM gives exact alarms from Android 13 on, with no setting to
+         find; Google Play keeps it for alarm and calendar apps, but Tada is sideloaded and
+         never goes through Play. Android 12 has no USE_EXACT_ALARM and uses
+         SCHEDULE_EXACT_ALARM (allowed by default there); before 12 no permission is needed. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
     <application
         android:label="Tada"
         android:name="${applicationName}"

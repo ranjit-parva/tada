@@ -13,10 +13,10 @@ import 'reminder_plan.dart';
 /// Reminders on Android, through flutter_local_notifications: each one an alarm that
 /// posts a notification on the "Reminders" channel; tapping it opens Tada.
 ///
-/// Exact alarms when the user allows them (Settings > Apps > Tada > Alarms & reminders),
-/// otherwise inexact ones, which Android may deliver up to an hour late (in practice a
-/// few minutes). The plugin's receivers (AndroidManifest.xml) post them and schedule them
-/// again after a reboot or an app update.
+/// Exact alarms, which the manifest's USE_EXACT_ALARM grants from Android 13 on (and
+/// SCHEDULE_EXACT_ALARM on Android 12); if they're ever refused, inexact ones, which
+/// Android may deliver up to an hour late. The plugin's receivers (AndroidManifest.xml)
+/// post them and schedule them again after a reboot or an app update.
 class AndroidReminderBackend extends ReminderBackend {
   AndroidReminderBackend();
 

@@ -25,7 +25,8 @@ One Flutter codebase runs in Chrome on Ranjit's Mac now (at phone size, 412x915)
 | `lib/fun/` | T5 `fun` | the celebration engine; `celebrations.dart` is shared (below) |
 | `assets/fonts/` | T4 `screens` | font files, declared under `flutter: fonts:` |
 | `assets/sounds/` | T5 `fun` | sounds, declared under `flutter: assets:` |
-| `tool/` | T1, T6 | dev, Mac and screenshot scripts |
+| `tool/` | T1, T6 | dev, Mac and screenshot scripts; the app icon (`tool/icon/`) |
+| `web/` | T1, then T6 | `index.html`, `flutter_bootstrap.js`, `manifest.json`, icons, `fonts/noto/` |
 | `test/data/`, `test/ui/`, `test/fun/` | T3, T4, T5 | tests for what each owns |
 
 Each folder has a one-line README.md naming its owner. Change another owner's files only additively (a new provider, a new member with a default body), never by rewriting them.
@@ -169,7 +170,7 @@ ProviderScope(
 
 ## Run
 
-Dev server with hot reload (debug build). Open the URL it prints, http://127.0.0.1:4321, in Chrome:
+Dev server with hot reload (debug build). Open the URL it prints, http://127.0.0.1:4320, in Chrome:
 
 ```sh
 tool/dev.sh                               # r hot reload, R hot restart, q quit
@@ -187,14 +188,34 @@ Release web build, into `build/web`, with CanvasKit bundled instead of fetched f
 flutter build web --release --no-web-resources-cdn
 ```
 
-On the Mac (for Ranjit; T6 turns it into a one-click app):
+Emoji and symbols: CanvasKit draws only the fonts it has, so for characters Fredoka and Nunito lack (every emoji, ✓ ★ →) the web engine loads Flutter's Noto fallback fonts, normally from fonts.gstatic.com. `web/flutter_bootstrap.js` sets `fontFallbackBaseUrl` to `fonts/noto/` instead, which `python3 tool/mirror_noto.py` fills with the same files from the engine's own table (Noto Color Emoji, Noto Sans Symbols and Symbols 2, Noto Sans Math; 2.8 MB, OFL): emoji draw offline. Run it again after a Flutter upgrade (`--check` says whether it's needed). Other scripts (Chinese, say) aren't mirrored: `tool/serve.py` redirects those to Google's CDN, so they work online only. The console's one "Could not find a set of Noto fonts" warning is U+FE0F, the invisible emoji variation selector in ☀️ ❤️ ✈️ 🗓️, which no Noto font has and nothing draws. Android uses the phone's own emoji font.
+
+### Tada on the Mac
+
+`tool/mac.sh` installs Tada for Ranjit, or updates it (run it again after pulling); nothing goes outside his user:
+
+| Path | What |
+| --- | --- |
+| `~/Library/Application Support/Tada/web` | a copy of the release build, swapped in whole; `build.txt` names its commit |
+| `~/Library/Application Support/Tada/serve.py` | `tool/serve.py`: stdlib server, `Cache-Control: no-cache`, 127.0.0.1 only |
+| `~/Library/LaunchAgents/local.tada.plist` | runs it with `/usr/bin/python3` on port 4321: at login, restarted if it stops |
+| `~/Library/Logs/tada.log` | the server's startup lines and failed requests |
+| `~/Applications/Tada.app` | double-click: Tada in its own 412x915 Chrome app window, Pop's icon |
 
 ```sh
-tool/mac.sh               # build, serve build/web on 127.0.0.1:4321, open a 412x915 Chrome window
-NO_OPEN=1 tool/mac.sh     # build and serve only, for checks; Ctrl-C or kill stops the server
+tool/mac.sh                                  # build, copy, (re)start the agent, (re)make the app
+NO_BUILD=1 tool/mac.sh                       # install build/web as it is
+tool/mac.sh uninstall                        # remove all of it (the tasks stay in Chrome)
+launchctl print gui/$(id -u)/local.tada      # is it running? (state, pid, runs)
+curl -s http://127.0.0.1:4321/build.txt      # which build it serves
 ```
 
-Ports: Tada keeps its data in browser storage, which belongs to one origin (host and port), so Ranjit's Tada always runs on `127.0.0.1:4321`. Workers running side by side use their own port with `PORT=`: `core` 4331, `screens` 4341, `fun` 4351, `mac-launch` 4361. Screenshots use a throwaway Chrome profile, so they never touch Ranjit's data.
+- The copy, not `build/web`, is served, so building in the repo never changes the running app, and it survives reboots.
+- `Tada.app/Contents/MacOS/Tada` is a shell script: if 4321 doesn't answer it kickstarts the agent, then runs `open -na "Google Chrome" --args --app=http://127.0.0.1:4321/ --window-size=412,915`. The window is Chrome's, in the profile Chrome last used (the only one on this Mac), so it shares the data of the plain link. `LSUIElement` keeps a Tada icon from flashing in the Dock.
+- The icon: `tool/icon/tada.svg`, drawn to PNGs by `node tool/icon/render.mjs` (headless Chrome): the favicon, the manifest's icons (plain and maskable) and `tool/icon/tada-mac-1024.png`, which `mac.sh` turns into `Tada.icns` with `sips` and `iconutil`.
+- `mac.sh` refuses to start if something other than its agent holds port 4321 (an old server, `PORT=4321 tool/dev.sh`): stop that first. `PORT`, `LABEL`, `SUPPORT` and `APP` try the installer elsewhere without touching the real install.
+
+Ports: Tada keeps its data in browser storage, which belongs to one origin (host and port), so Ranjit's Tada always runs on `127.0.0.1:4321`, served by `local.tada`. `tool/dev.sh` defaults to 4320. Workers running side by side use their own port with `PORT=`: `core` 4331, `screens` 4341, `fun` 4351, `mac-launch` 4361. Screenshots use a throwaway Chrome profile, so they never touch Ranjit's data.
 
 ## Test and screenshot
 
@@ -361,7 +382,9 @@ Variants a look picks: `SwitcherStyle` (tabs, bubbles, cartridges), `ChipStyle` 
 
 - `buildTadaTheme` turns the look into the Material theme, so stock sheets, menus and pickers follow it; widgets read tokens with `context.tada` (`tada.colors`, `tada.text`, `tada.shape`, `tada.paint(list.color)`, `tada.page(paint)`, `tada.chipFill(paint)`, `tada.cardShadows(paint)`).
 - Fonts: `assets/fonts/fredoka/` and `assets/fonts/nunito/`, variable TTFs from github.com/google/fonts with their OFL.txt. A variable font shows a weight only through its axis, so `TadaType` sets `fontVariations: [FontVariation('wght', w)]` from each role's `fontWeight`.
-- T5's widgets: `TadaCheck`, `StrikeText` (with the list's 70% marker line), `DailyRing` (around the header bubble, with `child`), `StreakBadge`, and `JellyCard` around every task card. In Pop the fun line is T5's sticker, so after a tick the snackbar says "Done: <task>" with Undo; at a ×5 combo the page's hue sweeps once (`FunEngine.lastMoment.step`).
+- T5's widgets: `TadaCheck`, `StrikeText` (with the list's 70% marker line), `DailyRing` (around the header bubble, with `child`, the list's deep shade on white, its light shade in dark), `StreakBadge` (on `colors.surface`, shadowed in the list's colour in light and black in dark), and `JellyCard` around every task card. In Pop the fun line is T5's sticker, so after a tick the snackbar says "Done: <task>" with Undo; `TaskActions` passes the list's emoji with `taskCompletedWithEmoji`; at a ×5 combo the page's hue sweeps once (`HomeScreen` listens to `comboStepProvider`: only on the way up, never in calm mode).
+- A just-cleared list (or Today): `TaskActions` marks it in `justClearedProvider` while the engine's balloons and "All done!" play (about 3.6 s), and its `EmptyState` fades in as those words fade out instead of saying it twice.
+- Dark Today glows amber into bubblegum (`TadaColors.todayGlow`), since lemon over the purple page turns olive.
 - `TaskActions` (`lib/ui/actions.dart`) does what the screens do to tasks and lists, with the celebration calls and the Undo snackbars. A ticked card is held by `heldTasksProvider` (`lib/ui/ui_state.dart`), merged back into its place by `viewTasksProvider`, and leaves for Completed after the hold.
 - Theme mode (system, light, dark) is `themeModeProvider`, saved in `shared_preferences` under `ui.themeMode`.
 - Screenshots of every state: `test/ui/shots/run.sh "$SCRATCH/shots"` builds `test/ui/shots/main.dart` (the real app on sample data, one state per `?shot=`: home, today, empty, quickadd, details, datepicker, editor, lists, completed, menu, finish), serves it on 4341 and shoots each light and dark, plus a wide window (about 2 minutes). `test/ui/flows_test.dart` covers the flows with taps.

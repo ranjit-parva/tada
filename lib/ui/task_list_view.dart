@@ -71,6 +71,17 @@ class TaskListView extends ConsumerWidget {
               animation: animation,
               builder: (context, child) {
                 final t = Curves.easeInOut.transform(animation.value);
+                if (tada.look.rows == RowStyle.card) {
+                  // A card is raised already: lift it a little more rather than
+                  // boxing it in a full-width sheet.
+                  return Transform.scale(
+                    scale: lerpDouble(1, 1.03, t)!,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: child,
+                    ),
+                  );
+                }
                 return Material(
                   color: c.surface,
                   elevation: lerpDouble(0, 8, t)!,

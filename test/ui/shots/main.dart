@@ -9,6 +9,8 @@
 //   completed  a list with Completed expanded
 //   menu       the ⋮ menu
 //   empty      Today with nothing due (a fresh install without the starter lists)
+//   week       This week: the sample data plus a few tasks later in the week
+//   weekempty  This week with nothing due
 //   lists      the Lists sheet (reorder, edit, new)
 //   datepicker the details sheet's "Pick a date…" calendar
 //   finish     ticks "Pay electricity bill" off `tick` ms after start (default 2300), so a
@@ -36,7 +38,8 @@ Future<void> main() async {
   final clock = FakeClock(DateTime(2026, 11, 26, 10, 30));
   final repository = switch (shot) {
     'home' => TadaRepository.inMemory(clock: clock),
-    'empty' => TadaRepository.inMemory(clock: clock, seed: false),
+    'empty' ||
+    'weekempty' => TadaRepository.inMemory(clock: clock, seed: false),
     _ => sampleRepository(clock),
   };
   final container = ProviderContainer(
@@ -62,6 +65,34 @@ Future<void> main() async {
   switch (shot) {
     case 'today' || 'empty':
       actions.showView(const HomeView.today());
+    case 'week':
+      // Later in the week too, so several days show (and one a week out, which doesn't).
+      final today = clock.today();
+      repository
+        ..addTask(
+          listId: list('Work').id,
+          title: 'Team offsite 🎉',
+          dueDate: today.addDays(4),
+          dueTime: 10 * 60,
+        )
+        ..addTask(
+          listId: list('Health').id,
+          title: 'Dentist checkup',
+          dueDate: today.addDays(5),
+        )
+        ..addTask(
+          listId: list('Personal').id,
+          title: "Mom's birthday 🎂",
+          dueDate: today.addDays(6),
+        )
+        ..addTask(
+          listId: list('Personal').id,
+          title: 'Book flights',
+          dueDate: today.addDays(8),
+        );
+      actions.showView(const HomeView.week());
+    case 'weekempty':
+      actions.showView(const HomeView.week());
     case 'quickadd':
       final bar = _findState<QuickAddBarState>()!;
       bar.focusNode.requestFocus();

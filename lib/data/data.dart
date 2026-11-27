@@ -10,3 +10,4 @@ export 'repeats.dart' show nextDueDate;
 export 'repository.dart';
 export 'stats.dart';
 export 'views.dart';
+export 'week.dart';

@@ -9,6 +9,7 @@ import '../data/quick_add.dart';
 import '../data/repository.dart';
 import '../data/stats.dart';
 import '../data/views.dart';
+import '../data/week.dart';
 
 /// The clock behind due dates, Today and stats. Tests override it with a [FakeClock].
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
@@ -99,6 +100,13 @@ final taskProvider = Provider.autoDispose.family<Task?, String>(
 /// by time.
 final todayProvider = Provider<TodayView>(
   (ref) => ref.watch(tadaDataProvider).today(ref.watch(todayDateProvider)),
+);
+
+/// The This week view: open tasks overdue or due from today through the next six days,
+/// from every list, grouped by day (Overdue, then each day that has tasks). Like Today, it
+/// moves on at midnight.
+final weekProvider = Provider<WeekView>(
+  (ref) => ref.watch(tadaDataProvider).week(ref.watch(todayDateProvider)),
 );
 
 /// Done today, streak, best streak and total done.

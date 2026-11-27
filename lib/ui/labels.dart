@@ -73,3 +73,13 @@ String compactTime(int minutes) {
   final mm = minute == 0 ? '' : ':${minute.toString().padLeft(2, '0')}';
   return '$h12$mm ${hour < 12 ? 'am' : 'pm'}';
 }
+
+/// A day's header in This week: "Overdue" (for null), "Today", "Tomorrow", or the day as
+/// "Sat 28 Nov".
+String weekDayLabel(LocalDate? date, LocalDate today) {
+  if (date == null) return 'Overdue';
+  final days = today.daysUntil(date);
+  if (days == 0) return 'Today';
+  if (days == 1) return 'Tomorrow';
+  return '${_weekdays[date.weekday - 1]} ${date.day} ${_months[date.month - 1]}';
+}

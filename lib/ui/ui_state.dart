@@ -6,25 +6,37 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tada/data/data.dart';
 import 'package:tada/state/providers.dart';
 
-/// What the home screen shows: the Today view, or one list.
+/// What the home screen shows: the Today view, the This week view, or one list.
 @immutable
 class HomeView {
-  const HomeView.today() : listId = null;
-  const HomeView.list(String this.listId);
+  const HomeView.today() : listId = null, isWeek = false;
+  const HomeView.week() : listId = null, isWeek = true;
+  const HomeView.list(String this.listId) : isWeek = false;
 
-  /// The list shown, or null for Today.
+  /// The list shown, or null for Today and This week.
   final String? listId;
 
-  bool get isToday => listId == null;
+  /// This week: what's overdue or due in the next seven days, from every list.
+  final bool isWeek;
+
+  bool get isToday => listId == null && !isWeek;
+
+  /// Today or This week: tasks from every list, by due date.
+  bool get isSmart => listId == null;
 
   @override
-  bool operator ==(Object other) => other is HomeView && other.listId == listId;
+  bool operator ==(Object other) =>
+      other is HomeView && other.listId == listId && other.isWeek == isWeek;
 
   @override
-  int get hashCode => listId.hashCode;
+  int get hashCode => Object.hash(listId, isWeek);
 
   @override
-  String toString() => isToday ? 'HomeView.today' : 'HomeView.list($listId)';
+  String toString() => isToday
+      ? 'HomeView.today'
+      : isWeek
+      ? 'HomeView.week'
+      : 'HomeView.list($listId)';
 }
 
 /// The view the user picked in the switcher; null until they pick (the first list).
@@ -45,7 +57,7 @@ final currentViewProvider = Provider<HomeView>((ref) {
   final picked = ref.watch(selectedViewProvider);
   final lists = ref.watch(listsProvider);
   if (picked != null &&
-      (picked.isToday || lists.any((s) => s.list.id == picked.listId))) {
+      (picked.isSmart || lists.any((s) => s.list.id == picked.listId))) {
     return picked;
   }
   return HomeView.list(lists.first.list.id);
@@ -137,7 +149,8 @@ class ViewTasks {
   /// Open tasks plus held ones, in display order.
   final List<Task> open;
 
-  /// Finished tasks (minus held ones), most recent first. In Today: finished today.
+  /// Finished tasks (minus held ones), most recent first. In Today and This week:
+  /// finished today.
   final List<Task> completed;
 }
 
@@ -155,11 +168,14 @@ final viewTasksProvider = Provider.family<ViewTasks, HomeView>((ref, view) {
   ];
   final heldIds = {for (final task in holding) task.id};
 
-  if (view.isToday) {
+  if (view.isSmart) {
+    // Today: due today or before. This week: up to six days later.
+    final week = view.isWeek ? ref.watch(weekProvider) : null;
+    final last = week?.end ?? today;
     final open = [
-      ...data.today(today).all,
+      ...week?.all ?? data.today(today).all,
       for (final task in holding)
-        if (task.dueDate != null && !task.dueDate!.isAfter(today)) task,
+        if (task.dueDate != null && !task.dueDate!.isAfter(last)) task,
     ]..sort(data.compareByDue);
     final completed = [
       for (final task in data.tasks)

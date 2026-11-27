@@ -109,9 +109,13 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
     final c = tada.colors;
     final shape = tada.shape;
     final view = ref.watch(currentViewProvider);
-    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
+    final list = view.isSmart ? null : ref.watch(listProvider(view.listId!));
     final today = ref.watch(todayDateProvider);
-    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final paint = list != null
+        ? tada.paint(list.color)
+        : view.isWeek
+        ? tada.weekPaint
+        : tada.todayPaint;
     final pill = tada.look.quickAdd == QuickAddStyle.trailingButton;
     final accent = pill
         ? paint.textOn(c)
@@ -139,6 +143,8 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
         : _resultChips(context, parsed, today);
     final hint = view.isToday
         ? 'Add a task for today'
+        : view.isWeek
+        ? 'Add a task for this week'
         : 'Add a task${list == null ? '' : ' to ${list.name}'}';
 
     return Padding(
@@ -321,8 +327,12 @@ class QuickAddBarState extends ConsumerState<QuickAddBar> {
   ) {
     final tada = context.tada;
     final view = ref.read(currentViewProvider);
-    final list = view.isToday ? null : ref.read(listProvider(view.listId!));
-    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final list = view.isSmart ? null : ref.read(listProvider(view.listId!));
+    final paint = list != null
+        ? tada.paint(list.color)
+        : view.isWeek
+        ? tada.weekPaint
+        : tada.todayPaint;
     return [
       if (parsed.dueDate != null)
         TaskChip(

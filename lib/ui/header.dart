@@ -26,16 +26,28 @@ class HomeHeader extends ConsumerWidget {
     final c = tada.colors;
     final shape = tada.shape;
     final view = ref.watch(currentViewProvider);
-    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
+    final list = view.isSmart ? null : ref.watch(listProvider(view.listId!));
     final stats = ref.watch(statsProvider);
     final dueToday = ref.watch(todayProvider.select((t) => t.count));
     final today = ref.watch(todayDateProvider);
     final data = ref.watch(tadaDataProvider);
     final calm = ref.watch(funSettingsProvider.select((s) => s.calm));
 
-    final emoji = view.isToday ? '☀️' : list?.emoji ?? '';
-    final title = view.isToday ? 'Today' : list?.name ?? '';
-    final paint = list == null ? null : tada.paint(list.color);
+    final emoji = view.isToday
+        ? '☀️'
+        : view.isWeek
+        ? '🗓️'
+        : list?.emoji ?? '';
+    final title = view.isToday
+        ? 'Today'
+        : view.isWeek
+        ? 'This week'
+        : list?.name ?? '';
+    final paint = list != null
+        ? tada.paint(list.color)
+        : view.isWeek
+        ? tada.weekPaint
+        : null;
     final goal = stats.doneToday + dueToday;
     final segmentColors = [
       for (final entry in data.log)
@@ -294,7 +306,7 @@ class HomeMenuButton extends ConsumerWidget {
         ),
         const _ThemeEntry(),
         const PopupMenuDivider(),
-        if (!view.isToday)
+        if (!view.isSmart)
           const PopupMenuItem(
             value: _MenuChoice.editList,
             child: _MenuRow(icon: Icons.edit_outlined, label: 'Edit list'),

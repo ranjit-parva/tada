@@ -100,8 +100,12 @@ class _SnackHostState extends ConsumerState<SnackHost>
     final c = tada.colors;
     final shape = tada.shape;
     final view = ref.watch(currentViewProvider);
-    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
-    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final list = view.isSmart ? null : ref.watch(listProvider(view.listId!));
+    final paint = list != null
+        ? tada.paint(list.color)
+        : view.isWeek
+        ? tada.weekPaint
+        : tada.todayPaint;
     final filled = tada.look.filledSnackAction;
     final textStyle = tada.text.snackStyle.copyWith(color: c.snackText);
     final curve = CurvedAnimation(

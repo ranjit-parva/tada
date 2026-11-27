@@ -55,11 +55,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final tada = context.tada;
     final c = tada.colors;
     final view = ref.watch(currentViewProvider);
-    final list = view.isToday ? null : ref.watch(listProvider(view.listId!));
-    final paint = list == null ? tada.todayPaint : tada.paint(list.color);
+    final list = view.isSmart ? null : ref.watch(listProvider(view.listId!));
+    final paint = list != null
+        ? tada.paint(list.color)
+        : view.isWeek
+        ? tada.weekPaint
+        : tada.todayPaint;
 
     // The page follows the list: a tint (light) or a glow from the top (dark).
-    final glow = list == null && c.todayGlow != null
+    final glow = view.isToday && c.todayGlow != null
         ? c.todayGlow!
         : [paint.base.withValues(alpha: c.pageGlow)];
     final decoration = BoxDecoration(

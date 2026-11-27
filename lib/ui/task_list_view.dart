@@ -9,6 +9,7 @@ import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/task_tile.dart';
 import 'package:tada/ui/ui_state.dart';
+import 'package:tada/ui/week_list.dart';
 
 /// The tasks of the current view: open ones (drag to reorder in a list), an empty state,
 /// and "Completed (n)", collapsed until tapped.
@@ -32,14 +33,16 @@ class TaskListView extends ConsumerWidget {
           key: ValueKey(task.id),
           task: task,
           list: data.list(task.listId),
-          inToday: view.isToday,
+          inToday: view.isSmart,
           leaving: held[task.id]?.leaving ?? false,
           reorderIndex: reorderIndex,
           divider: divider,
         );
 
     return CustomScrollView(
-      key: PageStorageKey('tasks-${view.listId ?? 'today'}'),
+      key: PageStorageKey(
+        'tasks-${view.listId ?? (view.isWeek ? 'week' : 'today')}',
+      ),
       slivers: [
         SliverToBoxAdapter(
           child: SizedBox(height: tada.look.rows == RowStyle.card ? 8 : 4),
@@ -48,6 +51,8 @@ class TaskListView extends ConsumerWidget {
           SliverToBoxAdapter(
             child: EmptyState(view: view, allDone: completed.isNotEmpty),
           )
+        else if (view.isWeek)
+          WeekSliver(tasks: open, tile: tile)
         else if (view.isToday)
           SliverList.builder(
             itemCount: open.length,
@@ -109,7 +114,7 @@ class TaskListView extends ConsumerWidget {
                       key: ValueKey(completed[i].id),
                       task: completed[i],
                       list: data.list(completed[i].listId),
-                      inToday: view.isToday,
+                      inToday: view.isSmart,
                     )
                   : tile(completed[i], divider: i < completed.length - 1),
             ),
@@ -147,11 +152,13 @@ class EmptyState extends ConsumerWidget {
     final c = tada.colors;
     final titleStyle = tada.text.emptyTitleStyle;
     // A look with a big title says it in two lines; otherwise one.
-    final (emoji, title, line) = switch ((view.isToday, allDone)) {
-      (true, _) => ('☀️', 'Nothing due today', 'Enjoy it.'),
-      (false, true) => ('🎉', 'All done! 🎈', 'Treat yourself.'),
-      (false, false) => ('🌱', 'Nothing here yet', 'Add a task below.'),
-    };
+    final (emoji, title, line) = view.isWeek
+        ? ('🏝️', 'Nothing due this week', 'Enjoy the quiet.')
+        : switch ((view.isToday, allDone)) {
+            (true, _) => ('☀️', 'Nothing due today', 'Enjoy it.'),
+            (false, true) => ('🎉', 'All done! 🎈', 'Treat yourself.'),
+            (false, false) => ('🌱', 'Nothing here yet', 'Add a task below.'),
+          };
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 72, 32, 48),
       child: Column(

@@ -9,9 +9,9 @@ import 'package:tada/ui/bubble.dart';
 import 'package:tada/ui/list_editor_sheet.dart';
 import 'package:tada/ui/ui_state.dart';
 
-/// Today, then every list, in a horizontal strip: tap to switch, long-press a list to edit
-/// it, "+" to make one. Drawn as the look's [SwitcherStyle]; phase 2 adds the bubble and
-/// cartridge variants, which fall back to tabs until then.
+/// Today, This week, then every list, in a horizontal strip: tap to switch, long-press a
+/// list to edit it, "+" to make one. Drawn as the look's [SwitcherStyle]; phase 2 adds the
+/// bubble and cartridge variants, which fall back to tabs until then.
 class ListSwitcher extends ConsumerWidget {
   const ListSwitcher({super.key});
 
@@ -43,6 +43,14 @@ class ListSwitcher extends ConsumerWidget {
                   paint: tada.todayPaint,
                   selected: view.isToday,
                   onTap: () => actions.showView(const HomeView.today()),
+                ),
+                _BubbleTab(
+                  key: const ValueKey('tab-week'),
+                  name: 'This week',
+                  emoji: '🗓️',
+                  paint: tada.weekPaint,
+                  selected: view.isWeek,
+                  onTap: () => actions.showView(const HomeView.week()),
                 ),
                 for (final summary in lists)
                   _BubbleTab(
@@ -84,6 +92,12 @@ class ListSwitcher extends ConsumerWidget {
                 label: '☀️ Today',
                 selected: view.isToday,
                 onTap: () => actions.showView(const HomeView.today()),
+              ),
+              _Tab(
+                key: const ValueKey('tab-week'),
+                label: '🗓️ This week',
+                selected: view.isWeek,
+                onTap: () => actions.showView(const HomeView.week()),
               ),
               for (final summary in lists)
                 _Tab(

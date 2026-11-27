@@ -74,12 +74,23 @@ class TaskActions {
       streakDays: result.streakDays,
     );
     final message = celebrations.lastMessage;
-    // In Today the moment is an empty Today; in a list, an empty list.
+    // In Today the moment is an empty Today, in This week an empty week; in a list, an
+    // empty list.
+    final view = this.view;
     final inToday = view.isToday;
-    if (inToday ? _ref.read(todayProvider).isEmpty : result.listCleared) {
+    final cleared = inToday
+        ? _ref.read(todayProvider).isEmpty
+        : view.isWeek
+        ? _ref.read(weekProvider).isEmpty
+        : result.listCleared;
+    if (cleared) {
       celebrations.listCleared(
         _context,
-        listName: inToday ? 'Today' : result.list.name,
+        listName: inToday
+            ? 'Today'
+            : view.isWeek
+            ? 'This week'
+            : result.list.name,
         color: color,
       );
       // The engine says "All done!" over the page for a while (its cleared words: 3.4 s
@@ -88,7 +99,7 @@ class TaskActions {
       _ref
           .read(justClearedProvider.notifier)
           .cleared(
-            inToday ? const HomeView.today() : HomeView.list(result.list.id),
+            view.isSmart ? view : HomeView.list(result.list.id),
             _ref.read(celebrationStyleProvider).listClearedDelay +
                 const Duration(milliseconds: 3400),
           );
@@ -123,15 +134,15 @@ class TaskActions {
     );
   }
 
-  /// Adds what [text] says to the current list (from Today: the first list, due today
-  /// unless a date was typed). Returns false when there's no title to add.
+  /// Adds what [text] says to the current list (from Today or This week: the first list,
+  /// due today unless a date was typed). Returns false when there's no title to add.
   bool quickAdd(String text) {
     final parsed = _ref.read(quickAddParserProvider).parse(text);
     if (parsed.title.trim().isEmpty) return false;
     final view = this.view;
     final today = _ref.read(todayDateProvider);
     final Task task;
-    if (view.isToday) {
+    if (view.isSmart) {
       task = _repo.addTask(
         listId: parsed.list?.id ?? _ref.read(listsProvider).first.list.id,
         title: parsed.title,
@@ -146,6 +157,8 @@ class TaskActions {
     // Say where it went when it lands out of sight.
     final visible = view.isToday
         ? !task.dueDate!.isAfter(today)
+        : view.isWeek
+        ? _ref.read(weekProvider).covers(task.dueDate!)
         : task.listId == view.listId;
     final list = _repo.data.list(task.listId);
     if (!visible && list != null) {

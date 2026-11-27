@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tada/data/data.dart';
 import 'package:tada/fun/check_circle.dart';
+import 'package:tada/fun/combo.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/theme/theme_mode.dart';
 import 'package:tada/ui/home_screen.dart';
@@ -166,6 +167,16 @@ void main() {
       },
     );
 
+    testWidgets('passes the list\'s emoji for the fountain', (tester) async {
+      final app = Harness(tester);
+      await app.pump();
+      await tester.tap(_checkOf(_first));
+      await tester.pump();
+      expect(app.celebrations.emojis, ['✨']);
+      expect(app.celebrations.calls, ['completed 1 1']);
+      await app.settle();
+    });
+
     testWidgets('clearing a list calls listCleared', (tester) async {
       final app = Harness(tester);
       await app.pump();
@@ -174,9 +185,72 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(app.celebrations.calls.last, 'cleared My Tasks');
+      // While the engine's own "All done!" plays, the empty state keeps quiet...
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 600));
+      double opacity() => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.text('All done! 🎈'),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(opacity(), 0);
+      // ...then fades in.
       await app.settle();
+      expect(opacity(), 1);
       expect(find.text('All done! 🎈'), findsOneWidget);
       expect(find.text('Completed (3)'), findsOneWidget);
+    });
+
+    testWidgets('a ×5 combo sweeps the page\'s hue once; stepping back does not', (
+      tester,
+    ) async {
+      final app = Harness(tester);
+      await app.pump();
+      final combo = _container(tester).read(comboStepProvider.notifier);
+      Finder sweep() => find.descendant(
+        of: find.byType(HomeScreen),
+        matching: find.byType(ColorFiltered),
+      );
+
+      combo.set(4);
+      await tester.pump();
+      combo.set(5);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(sweep(), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(sweep(), findsNothing);
+
+      combo.set(6);
+      await tester.pump();
+      combo.set(5); // an untick steps back to ×5
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(sweep(), findsNothing);
+    });
+
+    testWidgets('calm mode never sweeps the hue', (tester) async {
+      final app = Harness(tester);
+      await app.pump();
+      final container = _container(tester);
+      await container.read(funSettingsProvider.notifier).setCalm(true);
+      container.read(comboStepProvider.notifier).set(4);
+      await tester.pump();
+      container.read(comboStepProvider.notifier).set(5);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.descendant(
+          of: find.byType(HomeScreen),
+          matching: find.byType(ColorFiltered),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('unticking from Completed reopens it', (tester) async {

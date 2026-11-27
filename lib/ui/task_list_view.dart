@@ -110,8 +110,9 @@ class TaskListView extends ConsumerWidget {
   }
 }
 
-/// One friendly line when there's nothing to show.
-class EmptyState extends StatelessWidget {
+/// One friendly line when there's nothing to show. Right after the last task goes, it waits
+/// for the celebration's own "All done!" to finish, then fades in.
+class EmptyState extends ConsumerWidget {
   const EmptyState({super.key, required this.view, required this.allDone});
 
   final HomeView view;
@@ -120,7 +121,17 @@ class EmptyState extends StatelessWidget {
   final bool allDone;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final quiet = ref.watch(justClearedProvider) == view;
+    return AnimatedOpacity(
+      opacity: quiet ? 0 : 1,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOut,
+      child: _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final tada = context.tada;
     final c = tada.colors;
     final titleStyle = tada.text.emptyTitleStyle;

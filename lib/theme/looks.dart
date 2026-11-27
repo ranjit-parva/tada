@@ -100,6 +100,8 @@ const TadaLook popLook = TadaLook(
     backdrop: Color(0xFF120D20),
     shadow: Color(0x73000000),
     pageGlow: 0.30,
+    // Amber 30% into Bubblegum 14%: warm and bright on the purple page.
+    todayGlow: [Color(0x4DFFB13C), Color(0x24FF5FA8)],
     chipTint: 0.24,
     ringTrack: Color(0x22FFFFFF),
   ),

@@ -81,6 +81,16 @@ class HomeHeader extends ConsumerWidget {
             StreakBadge(
               days: stats.streakDays,
               lit: stats.doneToday > 0,
+              background: c.surface,
+              // B's shadows: the list's colour in light, black in dark.
+              shadowColor: c.isDark ? Colors.black : bubblePaint.base,
+              textStyle: tada.text.display(
+                TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
+              ),
               calm: calm,
             ),
             const HomeMenuButton(),

@@ -187,15 +187,31 @@ final viewTasksProvider = Provider.family<ViewTasks, HomeView>((ref, view) {
   );
 });
 
-/// Bumps once per page hue sweep (look B, at a ×5 combo); the home screen plays one each
-/// time it changes.
-class HueSweepNotifier extends Notifier<int> {
-  @override
-  int build() => 0;
+/// The view whose last task was just finished, while the engine's "All done!" and balloons
+/// play over it. Its empty state stays quiet until then, rather than saying it twice.
+class JustClearedNotifier extends Notifier<HomeView?> {
+  Timer? _timer;
 
-  void sweep() => state++;
+  @override
+  HomeView? build() {
+    ref.onDispose(() => _timer?.cancel());
+    return null;
+  }
+
+  /// [view] was just cleared; its empty state waits [quiet].
+  void cleared(HomeView view, Duration quiet) {
+    _timer?.cancel();
+    state = view;
+    _timer = Timer(quiet, () => state = null);
+  }
+
+  /// A task came back (an untick or Undo): nothing to wait for.
+  void reset() {
+    _timer?.cancel();
+    if (state != null) state = null;
+  }
 }
 
-final hueSweepProvider = NotifierProvider<HueSweepNotifier, int>(
-  HueSweepNotifier.new,
+final justClearedProvider = NotifierProvider<JustClearedNotifier, HomeView?>(
+  JustClearedNotifier.new,
 );

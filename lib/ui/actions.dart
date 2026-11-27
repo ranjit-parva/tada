@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tada/data/data.dart';
 import 'package:tada/fun/celebrations.dart';
-import 'package:tada/fun/fun_engine.dart';
 import 'package:tada/fun/fun_settings.dart';
+import 'package:tada/fun/fun_style.dart';
 import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/snack.dart';
@@ -62,21 +62,18 @@ class TaskActions {
           exit: calm ? motion.exit : motion.exitAway + motion.exit,
         );
 
+    // The list's own emoji joins the fountain. (The page's hue sweep at a big combo
+    // follows comboStepProvider, which the engine sets here: see HomeScreen.)
     final celebrations = _celebrations;
-    celebrations.taskCompleted(
+    celebrations.taskCompletedWithEmoji(
       _context,
       origin: origin,
       color: color,
+      emoji: result.list.emoji,
       doneToday: result.doneToday,
       streakDays: result.streakDays,
     );
     final message = celebrations.lastMessage;
-    final step = celebrations is FunEngine
-        ? celebrations.lastMoment?.step
-        : null;
-    if (!calm && step != null && step == tada.look.hueSweepAtCombo) {
-      _ref.read(hueSweepProvider.notifier).sweep();
-    }
     // In Today the moment is an empty Today; in a list, an empty list.
     final inToday = view.isToday;
     if (inToday ? _ref.read(todayProvider).isEmpty : result.listCleared) {
@@ -85,6 +82,18 @@ class TaskActions {
         listName: inToday ? 'Today' : result.list.name,
         color: color,
       );
+      // The engine says "All done!" over the page for a while (its cleared words: 3.4 s
+      // after the balloons' delay, fading over the last half second); the empty state
+      // fades in as they go instead of saying it at the same time.
+      if (!calm) {
+        _ref
+            .read(justClearedProvider.notifier)
+            .cleared(
+              inToday ? const HomeView.today() : HomeView.list(result.list.id),
+              _ref.read(celebrationStyleProvider).listClearedDelay +
+                  const Duration(milliseconds: 2900),
+            );
+      }
     }
     // Where the fun line is a sticker by the row, the snackbar names the task instead.
     _completionSnacks[task.id] = _snack.show(
@@ -97,6 +106,7 @@ class TaskActions {
   /// Unticks [task] (from its check, Completed, or Undo).
   void uncomplete(Task task, Offset origin) {
     _ref.read(heldTasksProvider.notifier).release(task.id);
+    _ref.read(justClearedProvider.notifier).reset();
     final snackId = _completionSnacks.remove(task.id);
     if (snackId != null) _snack.hide(snackId);
     if (_repo.uncomplete(task.id) == null) return;

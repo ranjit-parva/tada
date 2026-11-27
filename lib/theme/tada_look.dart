@@ -93,6 +93,7 @@ class TadaColors {
     this.snackAction,
     this.pageTint = 0,
     this.pageGlow = 0,
+    this.todayGlow,
     this.chipTint,
     this.shadowTint,
     this.shadowEdgeTint = 0,
@@ -152,6 +153,11 @@ class TadaColors {
   /// A glow of the current list's paint at this opacity at the top of the page, fading out
   /// a third of the way down (look B dark: 0.30).
   final double pageGlow;
+
+  /// Today's glow in place of the Today paint at [pageGlow]: colours from the top down,
+  /// each with its own opacity, spread evenly over the same third of the page. Look B dark
+  /// uses a sunset (amber into bubblegum): lemon over its purple page turns olive.
+  final List<Color>? todayGlow;
 
   /// Chips are their task's list paint at this opacity over [surface]; null uses [chip].
   final double? chipTint;

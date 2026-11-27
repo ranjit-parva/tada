@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tada/fun/celebrations.dart';
+import 'package:tada/fun/combo.dart';
+import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/state/providers.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
@@ -57,6 +59,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final paint = list == null ? tada.todayPaint : tada.paint(list.color);
 
     // The page follows the list: a tint (light) or a glow from the top (dark).
+    final glow = list == null && c.todayGlow != null
+        ? c.todayGlow!
+        : [paint.base.withValues(alpha: c.pageGlow)];
     final decoration = BoxDecoration(
       color: tada.page(paint),
       gradient: c.pageGlow <= 0
@@ -64,17 +69,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           : LinearGradient(
               begin: Alignment.topCenter,
               end: const Alignment(0, -0.2),
-              colors: [
-                Color.alphaBlend(
-                  paint.base.withValues(alpha: c.pageGlow),
-                  c.bg,
-                ),
-                c.bg,
-              ],
+              colors: [for (final g in glow) Color.alphaBlend(g, c.bg), c.bg],
             ),
     );
 
-    ref.listen(hueSweepProvider, (_, _) => _sweep.forward(from: 0));
+    // Look B: when quick ticks reach the look's combo step (×5), the page's hue sweeps once
+    // around the wheel. Stepping back (an untick) or calm mode never sweeps.
+    ref.listen(comboStepProvider, (previous, step) {
+      final sweepAt = tada.look.hueSweepAtCombo;
+      if (sweepAt != null &&
+          step == sweepAt &&
+          (previous ?? 0) < step &&
+          !ref.read(funSettingsProvider).calmIn(context)) {
+        _sweep.forward(from: 0);
+      }
+    });
 
     return TaskActionsScope(
       actions: _actions,

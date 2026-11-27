@@ -15,6 +15,29 @@ DateTime get testNow => DateTime(2026, 11, 26, 10, 30);
 class RecordingCelebrations extends Celebrations {
   final List<String> calls = [];
 
+  /// The list emoji passed with each completion, for look B's fountain.
+  final List<String> emojis = [];
+
+  @override
+  void taskCompletedWithEmoji(
+    BuildContext context, {
+    required Offset origin,
+    required Color color,
+    required String emoji,
+    required int doneToday,
+    required int streakDays,
+  }) {
+    emojis.add(emoji);
+    super.taskCompletedWithEmoji(
+      context,
+      origin: origin,
+      color: color,
+      emoji: emoji,
+      doneToday: doneToday,
+      streakDays: streakDays,
+    );
+  }
+
   @override
   String? get lastMessage => 'Nice.';
 

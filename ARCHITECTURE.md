@@ -2,7 +2,7 @@
 
 Tada is a simple, fun to-do app: lists, due dates and quick add like Google Tasks, with a celebration every time you finish something.
 
-One Flutter codebase runs in Chrome on Ranjit's Mac now (at phone size, 412x915) and builds an Android APK later.
+One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and builds an Android APK (Android, below).
 
 ## Stack
 
@@ -11,7 +11,7 @@ One Flutter codebase runs in Chrome on Ranjit's Mac now (at phone size, 412x915)
 - State: `flutter_riverpod` 3 with plain providers, no code generation.
 - Storage: `sembast`, in IndexedDB in a browser (`sembast_web`) and in one file on Android (`sembast` io, folder from `path_provider`). Why, and the API on top: Data API below.
 - Every package must support web and Android (check the platform badges on pub.dev).
-- Android and macOS builds need the Android SDK and Xcode, which aren't installed yet (T7 asks Ranjit first). Build and check for the web.
+- Android builds use the JDK and Android SDK T7 installed on this Mac (Android, below); macOS builds would need Xcode, which isn't installed. Check every change on the web, and Android-only ones (plugins, `android/`, reminders) in the emulator too.
 
 ## Folders and owners
 
@@ -23,11 +23,13 @@ One Flutter codebase runs in Chrome on Ranjit's Mac now (at phone size, 412x915)
 | `lib/state/` | T3 `core` | Riverpod providers over `lib/data/` |
 | `lib/ui/`, `lib/theme/` | T4 `screens` | screens, widgets, colours, type, themes |
 | `lib/fun/` | T5 `fun` | the celebration engine; `celebrations.dart` is shared (below) |
+| `lib/reminders/` | T7 `android` | due-date reminders: notifications on Android, nothing on the web |
+| `android/` | T7 `android` | Gradle, manifest, launcher icon, splash |
 | `assets/fonts/` | T4 `screens` | font files, declared under `flutter: fonts:` |
 | `assets/sounds/` | T5 `fun` | sounds, declared under `flutter: assets:` |
-| `tool/` | T1, T6 | dev, Mac and screenshot scripts; the app icon (`tool/icon/`) |
+| `tool/` | T1, T6, T7 | dev, Mac, APK and screenshot scripts; the app icon (`tool/icon/`) |
 | `web/` | T1, then T6 | `index.html`, `flutter_bootstrap.js`, `manifest.json`, icons, `fonts/noto/` |
-| `test/data/`, `test/ui/`, `test/fun/` | T3, T4, T5 | tests for what each owns |
+| `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/` | T3, T4, T5, T7 | tests for what each owns |
 
 Each folder has a one-line README.md naming its owner. Change another owner's files only additively (a new provider, a new member with a default body), never by rewriting them.
 
@@ -254,6 +256,103 @@ Why these Chrome flags and calls:
 | `Emulation.setEmulatedMedia` | `THEME=light` or `dark` sets `prefers-color-scheme` |
 
 Plain `chrome --headless=new --screenshot --window-size=412,915 --virtual-time-budget=...` paints, but lays the page out at about 500x828: Chrome clamps windows to at least 500 px wide and takes its hidden toolbar off the height. Hence the DevTools route.
+
+## Android
+
+T7 `android` owns `android/`, `lib/reminders/`, `test/reminders/` and `tool/apk.sh`. The app is `dev.ranjit.tada`, called Tada, for Android 7 and later (minSdk 24, targetSdk 36), one universal APK of about 56 MB (arm64, arm and x86_64). It needs no internet permission: nothing leaves the phone.
+
+```sh
+tool/apk.sh              # flutter build apk --release, then copy it to Application Support
+NO_BUILD=1 tool/apk.sh   # copy build/app/outputs/flutter-apk/app-release.apk as it is
+```
+
+The copy is `~/Library/Application Support/Tada/apk/tada-<version>-<commit>.apk` (`-dirty` when tracked files had changes). Before building, `apk.sh` refuses if the signing key is gone while earlier APKs exist, and if macOS hasn't approved Flutter's Android compilers yet (below).
+
+### Toolchain on this Mac
+
+| What | Where |
+| --- | --- |
+| JDK 17 (Temurin 17.0.21.1, 310 MB) | `~/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home` |
+| Android SDK (9.2 GB) | `~/Library/Android/sdk`: platform-tools, platforms 35, 36 and 37.0, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1, emulator, system image android-36 google_apis arm64-v8a |
+| SDK manager | `~/Library/Android/sdk/cmdline-tools/latest`; Homebrew's cask `android-commandlinetools` only bootstrapped it |
+| Gradle and Maven caches (3.7 GB) | `~/.gradle`: Gradle 9.5, AGP 9.3.1, Kotlin 2.4.20, as Flutter's template pins them |
+| The emulator (2.1 GB) | AVD `tada_api36` (Pixel 7, API 36) in `~/.android/avd` |
+| The signing key | `~/.android/debug.keystore` |
+
+- Flutter knows both: `flutter config --android-sdk ~/Library/Android/sdk --jdk-dir <the JDK home above>`, so `flutter doctor` shows the Android toolchain ready (its Xcode warning is fine). Analytics stay off.
+- The JDK is Adoptium's tarball, checksum-checked and unpacked in the user's Java folder, not Homebrew's `openjdk@17`: that formula would have upgraded five shared libraries (brotli, libunistring, pcre2, xz, lz4) that other tools use. No sudo anywhere; the SDK licenses were accepted with `sdkmanager --licenses`.
+- `sdkmanager` in cmdline-tools 23 is a wrapper around Google's new Android CLI (`~/.android/bin/android-cli`), which sends usage metrics unless called with `--no-metrics`.
+- Gatekeeper: Homebrew's Flutter download marks every binary as downloaded from the internet, and the first run of each one waits for macOS's "Are you sure you want to open it?". The binaries the web build runs had been approved before; the three Android `gen_snapshot`s (`bin/cache/artifacts/engine/android-*-release/darwin-x64/`) weren't, so the first APK build hung behind three of those dialogs. T7 marked those three approved the same way (quarantine flag `0381` to `03c1`). After a Flutter upgrade, `tool/apk.sh` says if it's needed again: run each one once in Terminal and click Open.
+- Gradle's daemon keeps up to 8 GB (`android/gradle.properties`, the template's) and stays up for three hours after a build: `android/gradlew --stop` frees it.
+
+### Signing and updates
+
+Release builds are signed with this Mac's Android debug key, Flutter's template default (`signingConfig = signingConfigs.getByName("debug")` in `android/app/build.gradle.kts`), so the repo holds no keystore and nothing asks for a password. Certificate SHA-256 `b5:7e:94:77:9b:be:bd:2a:3d:ce:da:98:f7:6f:48:54:ea:ba:a0:51:96:6d:28:32:91:a2:fd:5b:fe:c3:aa:2f` (`apksigner verify --print-certs <apk>`).
+
+- Android installs an update only over an app signed with the same key: keep `~/.android/debug.keystore` and back it up. If it's lost, Tada has to be uninstalled from the phone (and its tasks with it) before a build with a new key goes on.
+- Each update needs a higher build number: bump the `+N` in pubspec.yaml's `version:` (0.1.0+1 is the first APK; the name before `+` is what Android shows).
+- To update: bump the version, `tool/apk.sh`, then install the new APK over the old one (`adb install -r <apk>` over USB, or open the file on the phone). Tasks, settings and scheduled reminders stay.
+
+### What's Android-specific
+
+- Icon: `tool/icon/tada.svg` as an adaptive icon, the bubble (`ic_launcher_foreground.png`, the art at 2/3 so it fills the 72 dp a launcher shows and stays inside the 66 dp safe circle) over Lemon (`ic_launcher_background.png`), stacked by `mipmap-anydpi-v26/ic_launcher.xml`, at all five densities, plus the squircle `ic_launcher.png` for Android 7. `node tool/icon/render.mjs android` renders only those.
+- Splash: Android 12 and later draw the launcher icon on Pop's page (`values-v31/styles.xml`; `splash_background` is `#F2EFFF`, the page under the first list, and `#1E1631` at night); older Androids show `drawable-v21/launch_background.xml`. The window background behind Flutter is the same colour, so the hand-over doesn't flash.
+- Storage: sembast's single file in the app's private files folder (`path_provider`); `shared_preferences` for settings. Both survive force-stops, reboots and updates.
+- Sounds: `audioplayers` in low-latency mode plays through Android's SoundPool on the sonification stream, without audio focus. Haptics: `HapticFeedback`, which Android plays as touch feedback (no vibrate permission needed for it).
+- compileSdk is 37 because flutter_local_notifications 23 requires it, and core library desugaring is on for its `java.time` code. Release builds shrink resources: `res/raw/keep.xml` keeps the reminder icon, which only Dart names.
+
+### Reminders
+
+A task with a due date and a time gets a notification at that time: "⏰ Call mom", with its list's emoji and name ("🛒 Groceries") underneath; tapping it opens Tada. `lib/reminders/`:
+
+| File | What |
+| --- | --- |
+| `reminder_plan.dart` | `planReminders(data, now:)`: one `Reminder` per open task with a date and a time still ahead, soonest first, at most 64; its id is the task id's FNV-1a hash |
+| `reminder_sync.dart` | `ReminderSync`: compares each plan with what's scheduled and schedules, reschedules or cancels the difference |
+| `reminder_backend.dart` | `ReminderBackend`, the seam to the phone, and `NoReminderBackend` (web, tests) |
+| `reminder_backend_android.dart` | flutter_local_notifications, with `timezone` and `flutter_timezone` for the zone |
+| `reminder_platform*.dart` | the conditional import that keeps the plugin's Dart code out of the web build |
+| `reminders.dart` | `startReminders(repository)`, called from `main.dart` after `runApp` |
+
+The seam is the repository's `changes` stream: `ReminderSync` follows it, so nothing in `lib/data/`, `lib/state/` or the screens knows about reminders. Calls to the phone run one at a time; a burst of changes syncs once, to the latest data.
+
+| When | What happens |
+| --- | --- |
+| a task gets a time (quick add, details sheet) | scheduled; the first time ever, Android 13+ asks to allow notifications |
+| its time, title, list, or the list's name or emoji changes | rescheduled under the same notification id |
+| it's completed | cancelled, and taken out of the shade if it went off; a repeat's next occurrence is scheduled |
+| it's unticked (or Undo) | scheduled again, and the next occurrence's reminder cancelled |
+| it's deleted, or its list is | cancelled; Undo schedules it again |
+| Tada starts | everything due is scheduled again (a force-stop drops alarms but not the plugin's list of them), leftovers cancelled; shown reminders of finished tasks cleared |
+| Tada comes back to the front | a new time zone, or exact alarms allowed or taken away in Settings, schedules everything again |
+| the phone reboots, or Tada is updated | the plugin's receiver schedules them again, without opening Tada |
+
+- The permission is asked once (`reminders.askedPermission` in `shared_preferences`), at the first time set, never at launch (the starter tasks have no times). Declined, reminders are still scheduled and show once notifications are allowed in Settings.
+- Exact or not: Android 14+ doesn't give new apps exact alarms. Tada uses exact ones when the user allows them (Settings > Apps > Tada > Alarms & reminders) and inexact ones otherwise, which Android may deliver up to 75% of the lead time late, at most an hour (a reminder set an hour ahead can come 45 minutes late; in practice it's usually sooner). In the emulator an inexact reminder set two minutes ahead came 1:40 late, an exact one on the minute.
+- Channel "Reminders" (high importance: sound and a heads-up), category reminder, Grape accent, status-bar icon `res/drawable/ic_stat_tada.xml` (Tada's check).
+- The web gets `NoReminderBackend`: nothing is scheduled (a tab can't wake up at a due time).
+- Tests: `test/reminders/` (`reminder_plan_test.dart`, `reminder_sync_test.dart`, with a fake phone).
+
+### Checking it in the emulator
+
+Headless and silent, so nothing opens on Ranjit's screen or plays out loud; `adb` and the emulator listen on 127.0.0.1 only.
+
+```sh
+export ANDROID_HOME=~/Library/Android/sdk; adb=$ANDROID_HOME/platform-tools/adb
+$ANDROID_HOME/emulator/emulator -avd tada_api36 -no-window -no-audio -no-boot-anim \
+  -gpu swiftshader_indirect -no-snapshot -no-metrics &          # boots in about a minute
+$adb wait-for-device; $adb install -r build/app/outputs/flutter-apk/app-release.apk
+$adb shell am start -n dev.ranjit.tada/.MainActivity
+$adb exec-out screencap -p > "$SCRATCH/tada.png"                 # look at it
+$adb shell input tap 106 632                                     # first task's check, 1080x2400
+$adb shell dumpsys alarm | grep -A2 'dev.ranjit.tada}'           # scheduled reminders
+$adb shell dumpsys notification --noredact | grep -A30 'pkg=dev.ranjit.tada'
+$adb shell appops set dev.ranjit.tada SCHEDULE_EXACT_ALARM allow # try exact alarms
+$adb logcat -d -b crash                                          # crashes
+$adb emu kill                                                    # stop it
+```
+
+T7's checks (27 November): the starter lists on first launch; a tick's burst, sound (SoundPool) and haptics (touch feedback); quick add; data after a force-stop; the permission dialog at the first time set; reminders inexact and exact, in the shade, opening Tada; cancelled on completion and back on Undo; back after a force-stop, a reboot and an update; dark mode; no crash. Screenshots: `bridge-personal/projects/tasks/raw/android/`.
 
 ## Working in this repo
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:tada/app.dart';
 import 'package:tada/data/device_store.dart';
+import 'package:tada/reminders/reminders.dart';
 import 'package:tada/state/providers.dart';
 
 Future<void> main() async {
@@ -16,4 +17,6 @@ Future<void> main() async {
       child: const TadaApp(),
     ),
   );
+  // Due-date reminders: notifications at due times on Android, nothing on the web.
+  startReminders(repository);
 }

@@ -1,0 +1,1 @@
+Owner: T7 `android`. Due-date reminders: which notifications the tasks call for (plan), keeping the phone in step with every change (sync), and the Android backend (flutter_local_notifications); nothing on the web.

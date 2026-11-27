@@ -7,6 +7,12 @@
 // transparent), Icon-maskable-192.png and Icon-maskable-512.png (full-bleed Lemon, the art in
 // the safe zone), and tool/icon/tada-mac-1024.png (Apple's grid: an 824 px tile with a soft
 // shadow), from which tool/mac.sh makes Tada.app's .icns with sips and iconutil.
+//
+// Android (android/app/src/main/res/mipmap-*): the adaptive icon's two layers at every density,
+// ic_launcher_foreground.png (the art at 2/3, so the squircle's art fills the 72 dp the launcher
+// shows and stays inside its 66 dp safe circle) and ic_launcher_background.png (Lemon), which
+// mipmap-anydpi-v26/ic_launcher.xml stacks, plus ic_launcher.png (the squircle) for Android 7.
+// `node tool/icon/render.mjs android` renders only those.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -35,6 +41,14 @@ const variants = {
     .replace(art, `<g transform="translate(100 100) scale(0.8046875)">
       <path d="${squircle}" fill="#000" opacity="0.28" transform="translate(0 14)"
         filter="url(#tileShadow)"/>${tile}${art}</g>`),
+  // Android's adaptive icon: a 108 dp square per layer, of which launchers show the middle 72 dp
+  // (cut to their own shape) and may move the rest for effects.
+  androidForeground: svg
+    .replace(tile, '')
+    .replace(art, `<g transform="translate(512 512) scale(${2 / 3}) translate(-512 -512)">${art}</g>`),
+  androidBackground: svg
+    .replace(tile, '<rect width="1024" height="1024" fill="url(#lemon)"/>')
+    .replace(art, ''),
 };
 
 const outputs = [
@@ -45,6 +59,17 @@ const outputs = [
   ['maskable', 512, 'web/icons/Icon-maskable-512.png'],
   ['mac', 1024, 'tool/icon/tada-mac-1024.png'],
 ];
+const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+for (const [density, scale] of Object.entries(densities)) {
+  const res = `android/app/src/main/res/mipmap-${density}`;
+  outputs.push(
+    ['full', 48 * scale, `${res}/ic_launcher.png`],
+    ['androidForeground', 108 * scale, `${res}/ic_launcher_foreground.png`],
+    ['androidBackground', 108 * scale, `${res}/ic_launcher_background.png`],
+  );
+}
+const only = process.argv[2];
+const wanted = only ? outputs.filter(([, , file]) => file.startsWith(`${only}/`)) : outputs;
 
 const chromePath =
   process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -66,7 +91,7 @@ const chrome = spawn(
 );
 process.on('exit', () => {
   try { chrome.kill('SIGKILL'); } catch {}
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 const pending = new Map();
@@ -97,7 +122,7 @@ const page = (method, params) => send(method, params, sessionId);
 await page('Page.enable');
 await page('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
 
-for (const [variant, size, file] of outputs) {
+for (const [variant, size, file] of wanted) {
   await page('Emulation.setDeviceMetricsOverride', {
     width: size, height: size, deviceScaleFactor: 1, mobile: false,
   });

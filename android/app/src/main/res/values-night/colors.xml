@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pop's dark page. -->
+    <color name="splash_background">#FF1E1631</color>
+</resources>

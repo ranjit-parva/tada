@@ -33,7 +33,11 @@ class TadaTheme extends ThemeExtension<TadaTheme> {
   /// Today's colour: the look's, or the accent.
   ListPaint get todayPaint => look.todayPaint ?? ListPaint(colors.accent);
 
-  /// The page under [paint] (the current list's or Today's): tinted when the look says so.
+  /// This week's colour: the look's, or the blue list paint.
+  ListPaint get weekPaint => look.weekPaint ?? paint(ListColor.blue);
+
+  /// The page under [paint] (the current list's, Today's or This week's): tinted when the
+  /// look says so.
   Color page(ListPaint paint) => colors.pageTint <= 0
       ? colors.bg
       : Color.alphaBlend(

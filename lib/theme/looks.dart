@@ -162,6 +162,12 @@ const TadaLook popLook = TadaLook(
     light: Color(0xFFFFE08A),
     onBase: Color(0xFFFFFFFF),
   ),
+  weekPaint: ListPaint(
+    Color(0xFF3DA5FF), // Sky
+    deep: Color(0xFF1668C2),
+    light: Color(0xFF94CCFF),
+    onBase: Color(0xFFFFFFFF),
+  ),
   type: TadaType(
     displayFamily: 'Fredoka',
     bodyFamily: 'Nunito',

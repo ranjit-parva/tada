@@ -513,6 +513,7 @@ class TadaLook {
     required this.paints,
     this.darkPaints,
     this.todayPaint,
+    this.weekPaint,
     this.type = const TadaType(),
     this.shape = const TadaShape(),
     this.motion = const TadaMotion(),
@@ -544,6 +545,9 @@ class TadaLook {
 
   /// Today's colour (its bubble, page tint and ring); null uses the accent.
   final ListPaint? todayPaint;
+
+  /// This week's colour, likewise; null uses the blue list paint.
+  final ListPaint? weekPaint;
 
   final TadaType type;
   final TadaShape shape;

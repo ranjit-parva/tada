@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:tada/data/data.dart';
+import 'package:tada/fun/calm.dart';
 import 'package:tada/fun/daily_ring.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/fun/streak_badge.dart';
@@ -69,12 +70,31 @@ class HomeHeader extends ConsumerWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                title,
-                key: const ValueKey('header-title'),
-                style: titleStyle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      key: const ValueKey('header-title'),
+                      style: titleStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    // Calm mode says so, so a quiet tick is never a mystery.
+                    if (resolveCalm(context, calm))
+                      CalmChip(
+                        paint: bubblePaint,
+                        onTap: () => ref
+                            .read(funSettingsProvider.notifier)
+                            .setCalm(false),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -175,6 +195,53 @@ class HomeHeader extends ConsumerWidget {
           const SizedBox(width: 2),
           const HomeMenuButton(),
         ],
+      ),
+    );
+  }
+}
+
+/// "🌙 Calm" under the title while calm mode is on; a tap turns it off.
+class CalmChip extends StatelessWidget {
+  const CalmChip({super.key, required this.paint, required this.onTap});
+
+  /// The current list's paint (or Today's).
+  final ListPaint paint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tada = context.tada;
+    return Tooltip(
+      message: 'Calm mode is on: tap to bring the fun back',
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: 'Calm mode is on. Turn it off',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('calm-chip'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 2),
+            child: Container(
+              height: 20,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: tada.chipFill(paint),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '🌙 Calm',
+                style: tada.text.chipStyle.copyWith(
+                  color: paint.textOn(tada.colors),
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

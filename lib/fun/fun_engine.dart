@@ -184,7 +184,7 @@ class FunEngine extends Celebrations {
       final settings = _settings();
       final calm = resolveCalm(context, settings.calm);
       sounds.preload();
-      _play(FunSound.squish, _volume(settings, _style(), calm));
+      if (!calm) _play(FunSound.squish, _volume(settings, _style(), calm));
       if (settings.haptics) haptics.play(FunHaptic.light);
     });
   }
@@ -258,9 +258,13 @@ class FunEngine extends Celebrations {
         message: line,
       );
 
-      final layer = calm ? null : FunLayer.of(context);
+      final layer = FunLayer.of(context);
       final volume = _volume(settings, style, calm);
-      if (layer != null) {
+      if (layer != null && calm) {
+        // Calm is gentle, not silent: the check fills and strikes as usual (the widgets'
+        // calm timing), a soft pop plays, and a small sticker says the line. No particles.
+        _drawCalmSticker(context, layer, style, origin, color, line);
+      } else if (layer != null) {
         _drawTick(
           context,
           layer,
@@ -275,7 +279,7 @@ class FunEngine extends Celebrations {
         );
       }
 
-      _play(FunSound.pop, volume, step: step);
+      _play(FunSound.pop, volume, step: calm ? 1 : step);
       if (isJackpot && !calm) _play(FunSound.pinata, volume);
       if (firstOfDay && streakDays >= 1 && !calm) {
         _later(layer, const Duration(milliseconds: 160), () {
@@ -471,13 +475,96 @@ class FunEngine extends Celebrations {
         ).ignore();
       }
 
-      final layer = calm ? null : FunLayer.of(context);
-      if (layer == null) {
-        if (settings.haptics && calm) haptics.play(FunHaptic.light);
+      final layer = FunLayer.of(context);
+      if (calm) {
+        // Calm: the words, without balloons, toots or puffs.
+        if (layer != null) {
+          layer.add(
+            _clearedWords(context, layer, style, title),
+            delay: style.listClearedDelay,
+          );
+        }
+        if (settings.haptics) haptics.play(FunHaptic.light);
         return;
       }
+      if (layer == null) return;
       _drawBalloons(context, layer, style, settings, color, title);
     });
+  }
+
+  /// Calm mode's tick: a smaller, flatter sticker with the line by the task's card.
+  void _drawCalmSticker(
+    BuildContext context,
+    FunLayer layer,
+    CelebrationStyle style,
+    Offset origin,
+    Color color,
+    String line,
+  ) {
+    if (!style.stickers || line.isEmpty) return;
+    final size = layer.size;
+    final at = layer.toLocal(origin);
+    layer.add(
+      StickerEffect(
+        text: line,
+        anchor: Offset(size.width - 150, at.dy),
+        border: FunPaint.of(context, color).base,
+        style: _font(context, style.displayFont).copyWith(
+          fontSize: 15,
+          height: 20 / 15,
+          fontWeight: FontWeight.w600,
+          color: _stickerInk,
+        ),
+        tilt: -4 * math.pi / 180,
+        overshoot: 1,
+        rise: 12,
+        bounds: (Offset.zero & size).deflate(8),
+        textScaler:
+            MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
+      ),
+      delay: const Duration(milliseconds: 120),
+    );
+  }
+
+  /// "All done! 🎈" and "Treat yourself." in the middle of the screen.
+  ClearedTextEffect _clearedWords(
+    BuildContext context,
+    FunLayer layer,
+    CelebrationStyle style,
+    String title,
+  ) {
+    final size = layer.size;
+    final theme = Theme.of(context);
+    final tada = theme.extension<TadaTheme>();
+    final ink = tada?.colors.ink ?? theme.colorScheme.onSurface;
+    final ink2 = tada?.colors.ink2 ?? theme.colorScheme.onSurfaceVariant;
+    // A soft halo in the page colour keeps the words readable over whatever is below.
+    final page = tada?.colors.bg ?? theme.colorScheme.surface;
+    final halo = [
+      Shadow(color: page.withValues(alpha: 0.9), blurRadius: 12),
+      Shadow(color: page.withValues(alpha: 0.7), blurRadius: 28),
+    ];
+    return ClearedTextEffect(
+      title: title,
+      line: style.copy.clearedLine,
+      titleStyle: _font(context, style.displayFont).copyWith(
+        fontSize: 34,
+        height: 40 / 34,
+        fontWeight: FontWeight.w600,
+        color: ink,
+        shadows: halo,
+      ),
+      lineStyle: _font(context, style.bodyFont).copyWith(
+        fontSize: 15,
+        height: 20 / 15,
+        fontWeight: FontWeight.w700,
+        color: ink2,
+        shadows: halo,
+      ),
+      center: size.center(Offset.zero),
+      textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
+      maxWidth: math.max(size.width - 48, 120),
+    );
   }
 
   void _drawBalloons(
@@ -490,8 +577,6 @@ class FunEngine extends Celebrations {
   ) {
     final size = layer.size;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    final textScaler =
-        MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
     final paint = FunPaint.of(context, color);
     final volume = _volume(settings, style, false);
     final delay = style.listClearedDelay;
@@ -537,39 +622,6 @@ class FunEngine extends Celebrations {
         });
     }
 
-    final theme = Theme.of(context);
-    final tada = theme.extension<TadaTheme>();
-    final ink = tada?.colors.ink ?? theme.colorScheme.onSurface;
-    final ink2 = tada?.colors.ink2 ?? theme.colorScheme.onSurfaceVariant;
-    // A soft halo in the page colour keeps the words readable over whatever is below.
-    final page = tada?.colors.bg ?? theme.colorScheme.surface;
-    final halo = [
-      Shadow(color: page.withValues(alpha: 0.9), blurRadius: 12),
-      Shadow(color: page.withValues(alpha: 0.7), blurRadius: 28),
-    ];
-    layer.add(
-      ClearedTextEffect(
-        title: title,
-        line: style.copy.clearedLine,
-        titleStyle: _font(context, style.displayFont).copyWith(
-          fontSize: 34,
-          height: 40 / 34,
-          fontWeight: FontWeight.w600,
-          color: ink,
-          shadows: halo,
-        ),
-        lineStyle: _font(context, style.bodyFont).copyWith(
-          fontSize: 15,
-          height: 20 / 15,
-          fontWeight: FontWeight.w700,
-          color: ink2,
-          shadows: halo,
-        ),
-        center: size.center(Offset.zero),
-        textScaler: textScaler,
-        maxWidth: math.max(size.width - 48, 120),
-      ),
-      delay: delay,
-    );
+    layer.add(_clearedWords(context, layer, style, title), delay: delay);
   }
 }

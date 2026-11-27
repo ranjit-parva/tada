@@ -83,17 +83,15 @@ class TaskActions {
         color: color,
       );
       // The engine says "All done!" over the page for a while (its cleared words: 3.4 s
-      // after the balloons' delay, fading over the last half second); the empty state
-      // fades in as they go instead of saying it at the same time.
-      if (!calm) {
-        _ref
-            .read(justClearedProvider.notifier)
-            .cleared(
-              inToday ? const HomeView.today() : HomeView.list(result.list.id),
-              _ref.read(celebrationStyleProvider).listClearedDelay +
-                  const Duration(milliseconds: 2900),
-            );
-      }
+      // after the balloons' delay, fading over the last half second; calm mode too); the
+      // empty state fades in as they go instead of saying it at the same time.
+      _ref
+          .read(justClearedProvider.notifier)
+          .cleared(
+            inToday ? const HomeView.today() : HomeView.list(result.list.id),
+            _ref.read(celebrationStyleProvider).listClearedDelay +
+                const Duration(milliseconds: 2900),
+          );
     }
     // Where the fun line is a sticker by the row, the snackbar names the task instead.
     _completionSnacks[task.id] = _snack.show(

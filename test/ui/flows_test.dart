@@ -534,4 +534,29 @@ void main() {
     expect(prefs.getBool('fun.sound'), isFalse);
     await app.settle();
   });
+
+  testWidgets('calm mode shows a 🌙 chip under the title; a tap turns it off', (
+    tester,
+  ) async {
+    final app = Harness(tester);
+    await app.pump();
+    final chip = find.byKey(const ValueKey('calm-chip'));
+    expect(chip, findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('home-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Calm mode'));
+    await tester.pump();
+    await tester.tapAt(const Offset(200, 600)); // close the menu
+    await tester.pumpAndSettle();
+    expect(_container(tester).read(funSettingsProvider).calm, isTrue);
+    expect(chip, findsOneWidget);
+    expect(find.text('🌙 Calm'), findsOneWidget);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(_container(tester).read(funSettingsProvider).calm, isFalse);
+    expect(chip, findsNothing);
+    await app.settle();
+  });
 }

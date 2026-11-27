@@ -220,31 +220,47 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('calm mode: no particles, no sound', (tester) async {
-    settings = const FunSettings(calm: true);
-    final context = await pumpScreen(tester);
-    engine.checkPressed(context, origin: Offset.zero);
-    complete(context);
-    engine.listCleared(
-      context,
-      listName: 'Work',
-      color: const Color(0xFF3DA5FF),
-    );
-    await tester.pump();
-    expect(FunLayer.of(context)!.isIdle, isTrue);
-    expect(sounds.played, isEmpty);
-  });
+  testWidgets(
+    'calm mode is gentle: a soft pop and a small sticker, no particles',
+    (tester) async {
+      settings = const FunSettings(calm: true);
+      final context = await pumpScreen(tester);
+      engine.checkPressed(context, origin: Offset.zero);
+      complete(context);
+      engine.listCleared(
+        context,
+        listName: 'Work',
+        color: const Color(0xFF3DA5FF),
+      );
+      final layer = FunLayer.of(context)!;
+      // The sticker, and the cleared words (no balloons).
+      expect(layer.effectCount, 2);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(layer.particles.particles, isEmpty);
+      // No squish; one soft pop at the calm volume, without the combo's climb.
+      expect(sounds.played, ['pop1']);
+      expect(sounds.volumes, [style.calmVolume]);
+      await tester.pumpAndSettle();
+      expect(layer.isIdle, isTrue);
+    },
+  );
 
   testWidgets('calm follows the platform until the user chooses', (
     tester,
   ) async {
     final context = await pumpScreen(tester, reduceMotion: true);
+    final layer = FunLayer.of(context)!;
     complete(context);
-    expect(FunLayer.of(context)!.isIdle, isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(layer.particles.particles, isEmpty);
 
     settings = const FunSettings(calm: false);
     complete(context);
-    expect(FunLayer.of(context)!.isIdle, isFalse);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(layer.particles.particles, isNotEmpty);
     await tester.pumpAndSettle();
   });
 

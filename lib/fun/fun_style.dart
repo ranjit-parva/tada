@@ -158,7 +158,7 @@ class CelebrationStyle {
     this.jackpotGuaranteeBy = 30,
     this.copy = const CelebrationCopy(),
     this.volume = 1,
-    this.calmVolume = 0,
+    this.calmVolume = 0.35,
     this.listClearedDelay = const Duration(milliseconds: 700),
     this.displayFont = 'Fredoka',
     this.bodyFont = 'Nunito',
@@ -202,7 +202,7 @@ class CelebrationStyle {
   /// The words.
   final CelebrationCopy copy;
 
-  /// Sound volume, 0..1, normally and in calm mode (0: calm mode is silent).
+  /// Sound volume, 0..1, normally and in calm mode (a soft pop; 0 would make calm silent).
   final double volume, calmVolume;
 
   /// The cleared-list moment starts this long after the last tick.

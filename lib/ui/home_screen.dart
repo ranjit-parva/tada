@@ -127,11 +127,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             top: 0,
                             child: UpdateWatcher(),
                           ),
-                          // The one hint about sync, until it's dismissed (lib/sync/).
+                          // The one hint about sync, until it's dismissed (lib/sync/);
+                          // at the bottom, so the first task stays in view, and under
+                          // the snackbar.
                           Positioned(
                             left: tada.shape.barMargin,
                             right: tada.shape.barMargin,
-                            top: 4,
+                            bottom: 6,
                             child: const SyncHint(),
                           ),
                           Positioned(

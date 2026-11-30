@@ -405,6 +405,7 @@ DRY_RUN=1 tool/release.sh "..."                     # bump and build only, in th
 - The Android side is a small channel, `dev.ranjit.tada/update`, in `android/app/src/main/kotlin/dev/ranjit/tada/UpdateInstaller.kt`: the installed version (package manager), `canRequestPackageInstalls`, the "Install unknown apps" page for Tada, and an `ACTION_VIEW` of the APK through the FileProvider `dev.ranjit.tada.updates` (`res/xml/update_paths.xml`, the cache folder's `updates/` only). No plugin: the Flutter embedding already brings `androidx.core`.
 - Permissions: `INTERNET` (the updater only) and `REQUEST_INSTALL_PACKAGES`. Android still asks the user to confirm each install, and installs the APK only if it carries Tada's signature and a higher build number, so a tampered download can't replace the app.
 - Old APKs in `updates/` are deleted at launch once the installed version has caught up.
+- GitHub allows 60 unauthenticated API requests an hour per public address, shared by everything behind it: on an office network (or this Mac, on 30 November) it can run out. The check then fails quietly and the next launch tries again; the menu says "Couldn't check for updates. Try again later." `release.sh` asks through `gh` (signed in), so a release never depends on that quota.
 
 ### The signing key
 
@@ -431,7 +432,7 @@ $adb reverse tcp:8765 tcp:8781; $adb install -r "$SCRATCH/low.apk"
 $adb shell appops set dev.ranjit.tada REQUEST_INSTALL_PACKAGES default   # back to "not allowed"
 ```
 
-T11's checks (30 November), over T7's emulator data: the card on launch; ⋮ showing v0.1.1; the ring mid-download; the allow step, Android's switch, and the installer opening on return; "App installed"; 0.1.9 with every task (and one added just before) intact, saying it's up to date; then 0.1.1 updating to the real 0.1.2 from GitHub. Screenshots stayed outside the repo.
+T11's checks (30 November), over T7's emulator data: the card on launch; ⋮ showing v0.1.1; the ring mid-download; the allow step, Android's switch, and the installer opening on return; "App installed"; 0.1.9 with every task (and one added just before) intact, saying it's up to date. Then a 0.1.1 build of the same code against the real GitHub: a check while this network's API quota was used up said "Couldn't check"; once it reset, the card offered the published 0.1.2, the APK came down from the release, the installer cancelled once came back as "Ready when you are", Install replaced the app, and 0.1.2 says it's up to date with the tasks intact. Screenshots stayed outside the repo.
 
 ## Working in this repo
 

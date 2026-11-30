@@ -15,6 +15,7 @@ import 'package:tada/ui/quick_add_bar.dart';
 import 'package:tada/ui/snack.dart';
 import 'package:tada/ui/task_list_view.dart';
 import 'package:tada/ui/ui_state.dart';
+import 'package:tada/update/updates.dart';
 
 /// The one main screen, top to bottom: header, list switcher, tasks (with Completed), and
 /// the quick-add bar pinned above the keyboard. The snackbar floats just above the bar.
@@ -118,6 +119,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       child: Stack(
                         children: [
                           const Positioned.fill(child: TaskListView()),
+                          // Android: the daily check for a new release (lib/update/).
+                          // Positioned, so its zero size never shrinks the Stack.
+                          const Positioned(
+                            left: 0,
+                            top: 0,
+                            child: UpdateWatcher(),
+                          ),
                           Positioned(
                             left: tada.shape.barMargin,
                             right: tada.shape.barMargin,

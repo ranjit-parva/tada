@@ -1,0 +1,1 @@
+Owner: T11 `updates`. In-app updates on Android: once a day (and from the ⋮ menu) check github.com/ranjit-parva/tada's latest release, offer it in Pop's update card, download the APK and hand it to Android's installer; nothing on the web.

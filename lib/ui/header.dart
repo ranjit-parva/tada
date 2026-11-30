@@ -14,6 +14,7 @@ import 'package:tada/ui/actions.dart';
 import 'package:tada/ui/bubble.dart';
 import 'package:tada/ui/list_editor_sheet.dart';
 import 'package:tada/ui/ui_state.dart';
+import 'package:tada/update/updates.dart';
 
 /// The top of the home screen: the list's emoji and title, the streak and the daily ring
 /// at the right, and the ⋮ menu.
@@ -256,10 +257,11 @@ class CalmChip extends StatelessWidget {
   }
 }
 
-enum _MenuChoice { editList, manageLists }
+enum _MenuChoice { editList, manageLists, checkUpdates }
 
 /// The ⋮ menu: calm mode, sound, haptics and theme (they change in place, the menu stays
-/// open), then editing this list and managing all lists.
+/// open), then editing this list and managing all lists, and on Android "Check for
+/// updates" with the installed version (lib/update/).
 class HomeMenuButton extends ConsumerWidget {
   const HomeMenuButton({super.key});
 
@@ -269,6 +271,7 @@ class HomeMenuButton extends ConsumerWidget {
     final view = ref.watch(currentViewProvider);
     final actions = TaskActions.of(context);
     final settings = ref.read(funSettingsProvider.notifier);
+    final updates = ref.watch(updatePlatformProvider).supported;
     return PopupMenuButton<_MenuChoice>(
       key: const ValueKey('home-menu'),
       tooltip: 'Menu',
@@ -282,6 +285,8 @@ class HomeMenuButton extends ConsumerWidget {
             if (list != null) showListEditor(context, actions, list: list);
           case _MenuChoice.manageLists:
             showManageLists(context, actions);
+          case _MenuChoice.checkUpdates:
+            checkForUpdatesNow(context, ref);
         }
       },
       itemBuilder: (context) => [
@@ -318,6 +323,20 @@ class HomeMenuButton extends ConsumerWidget {
             label: 'Manage lists',
           ),
         ),
+        if (updates) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            key: const ValueKey('menu-check-updates'),
+            value: _MenuChoice.checkUpdates,
+            child: _MenuRow(
+              icon: Icons.system_update_rounded,
+              label: 'Check for updates',
+              trailing: InstalledVersionLabel(
+                style: context.tada.text.chipStyle.copyWith(color: c.ink3),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -326,10 +345,13 @@ class HomeMenuButton extends ConsumerWidget {
 const double _menuWidth = 252;
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.icon, required this.label});
+  const _MenuRow({required this.icon, required this.label, this.trailing});
 
   final IconData icon;
   final String label;
+
+  /// At the right end, such as the installed version.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -340,13 +362,29 @@ class _MenuRow extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: tada.colors.ink2),
           const SizedBox(width: 14),
-          Text(
-            label,
-            style: tada.text.inputStyle.copyWith(
-              color: tada.colors.ink,
-              fontSize: 15,
+          if (trailing == null)
+            Text(
+              label,
+              style: tada.text.inputStyle.copyWith(
+                color: tada.colors.ink,
+                fontSize: 15,
+              ),
+            )
+          else ...[
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tada.text.inputStyle.copyWith(
+                  color: tada.colors.ink,
+                  fontSize: 15,
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            trailing!,
+          ],
         ],
       ),
     );

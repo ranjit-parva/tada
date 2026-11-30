@@ -33,6 +33,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release builds run lint's "vital" checks on every plugin too, and the lint in AGP 9.3
+    // crashes on firebase_core's Kotlin under JDK 17 (it calls Java 21's List.removeLast):
+    // skip them. `android/gradlew lint` still runs lint by hand.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

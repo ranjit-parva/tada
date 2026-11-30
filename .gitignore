@@ -46,3 +46,15 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Sync (ARCHITECTURE.md, Sync): the real Firebase project's settings stay out of this public
+# repo. tool/apk.sh and tool/mac.sh copy lib/firebase_options.dart in from
+# ~/Library/Application Support/Tada/firebase/; the committed stand-in is
+# lib/sync/firebase_demo.dart (the emulator's demo-tada).
+/lib/firebase_options.dart
+google-services.json
+GoogleService-Info.plist
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/

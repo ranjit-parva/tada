@@ -6,6 +6,11 @@
 #                            ~/Library/Application Support/Tada/apk/tada-<version>-<commit>.apk
 #   NO_BUILD=1 tool/apk.sh   copy the existing build/app/outputs/flutter-apk/app-release.apk
 #
+# Sync with Google needs the real Firebase project's settings, which stay out of this public
+# repo: ~/Library/Application Support/Tada/firebase/firebase_options.dart (FIREBASE_OPTIONS to
+# use another). With it, the build copies it to lib/firebase_options.dart (gitignored) and
+# builds lib/main_firebase.dart; without it, lib/main.dart, which has no sync.
+#
 # An APK installs over the Tada already on the phone only if it is signed with the same key,
 # ~/.android/debug.keystore, and has a higher build number (the +N of pubspec.yaml's
 # version:), so keep that file and back it up. Toolchain, signing and reminders:
@@ -40,7 +45,16 @@ for snapshot in "$flutter_root"/bin/cache/artifacts/engine/android-*-release/dar
 done
 
 if [[ -z ${NO_BUILD:-} ]]; then
-  flutter build apk --release
+  # Sync: the real Firebase project's settings, copied in (ARCHITECTURE.md, Sync).
+  firebase_options=${FIREBASE_OPTIONS:-"$HOME/Library/Application Support/Tada/firebase/firebase_options.dart"}
+  target=lib/main.dart
+  if [[ -f $firebase_options ]]; then
+    cp "$firebase_options" lib/firebase_options.dart
+    target=lib/main_firebase.dart
+  else
+    echo "apk: no $firebase_options, so this APK has no sync with Google" >&2
+  fi
+  flutter build apk --release -t "$target"
 fi
 [[ -f $apk ]] || { echo "apk: no $apk; build it first" >&2; exit 1; }
 

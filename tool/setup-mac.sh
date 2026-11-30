@@ -20,7 +20,8 @@
 #   Android SDK     ~/Library/Android/sdk: Google's licenses (asked, or --accept-licenses), then
 #                   the packages listed below
 #   flutter         config --android-sdk and --jdk-dir, pub get, a doctor summary
-#   checks          ~/.android/debug.keystore, the repo's git email, gh, SSH to GitHub, Chrome
+#   checks          ~/.android/debug.keystore, the Firebase settings sync needs, the repo's git
+#                   email, gh, SSH to GitHub, Chrome
 #   Mac app         tool/mac.sh, unless Tada is installed and serving already
 # Anything left to do by hand is listed at the end, and the exit status is then 1.
 set -euo pipefail
@@ -29,6 +30,9 @@ sdk="$HOME/Library/Android/sdk"
 jdk="$HOME/Library/Java/JavaVirtualMachines/temurin-17.jdk"
 jdk_home="$jdk/Contents/Home"
 keystore="$HOME/.android/debug.keystore"
+# The real Firebase project's settings for sync with Google, kept out of the public repo; apk.sh
+# and mac.sh copy them in (ARCHITECTURE.md, Sync).
+firebase_options="$HOME/Library/Application Support/Tada/firebase/firebase_options.dart"
 move_dir="$HOME/Downloads/tada-move-to-new-mac"
 telemetry="$HOME/.dart-tool/dart-flutter-telemetry.config" # flutter's and dart's analytics
 flutter_tested=3.50.1                                         # ARCHITECTURE.md, Stack
@@ -389,6 +393,26 @@ check_keystore() {
   note "this one first. This script never makes one."
 }
 
+check_firebase() {
+  local copy="$move_dir/firebase_options.dart"
+  if [[ -f $firebase_options ]]; then
+    if [[ -f $copy ]] && ! cmp -s "$firebase_options" "$copy"; then
+      report Firebase "ok: $(tilde "$firebase_options") (it differs from the copy in $(tilde "$move_dir"))"
+    else
+      report Firebase "ok: $(tilde "$firebase_options"), for sync with Google"
+    fi
+  elif [[ -f $copy ]]; then
+    need Firebase "mkdir -p '$(tilde "$(dirname "$firebase_options")")' && cp -p $(tilde "$copy") '$(tilde "$firebase_options")'"
+    note "Sync with Google needs the Firebase project's settings, which stay out of the"
+    note "public repo: without them tool/apk.sh and tool/mac.sh build Tada without sync, and"
+    note "tool/release.sh refuses to publish."
+  else
+    need Firebase "copy firebase_options.dart from the $(basename "$move_dir") folder (the old Mac's ~/Downloads) to $(tilde "$(dirname "$firebase_options")")/"
+    note "Sync with Google needs it; without it tool/apk.sh and tool/mac.sh build Tada"
+    note "without sync, and tool/release.sh refuses to publish."
+  fi
+}
+
 check_git_email() {
   local email
   email=$(git -C "$repo" config user.email 2>/dev/null) || email=""
@@ -505,6 +529,7 @@ main() {
   step_pub_get
   step_doctor
   check_keystore
+  check_firebase
   check_git_email
   check_gh
   check_ssh

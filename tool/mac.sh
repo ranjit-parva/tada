@@ -15,6 +15,9 @@
 #                                             window, with Pop's icon
 #
 # Port 4321 never changes: Chrome keeps Tada's tasks per origin, http://127.0.0.1:4321.
+# Sync with Google: the build copies the real Firebase project's settings in from
+# ~/Library/Application Support/Tada/firebase/firebase_options.dart (FIREBASE_OPTIONS to use
+# another) and builds lib/main_firebase.dart; without them, lib/main.dart, with no sync.
 # Env: NO_BUILD=1 installs the existing build/web as it is. For trying the installer itself
 # without touching the real install: PORT, LABEL, SUPPORT, APP (e.g. PORT=4362
 # LABEL=local.tada-test SUPPORT=/tmp/x APP=/tmp/x/Tada.app).
@@ -68,8 +71,17 @@ fi
 # 1. The release build. --no-web-resources-cdn: CanvasKit comes from the build, not a CDN;
 # web/flutter_bootstrap.js does the same for the emoji font. Works offline.
 if [[ "${NO_BUILD:-0}" != 1 ]]; then
+  # Sync: the real Firebase project's settings, copied in (ARCHITECTURE.md, Sync).
+  firebase_options=${FIREBASE_OPTIONS:-"$HOME/Library/Application Support/Tada/firebase/firebase_options.dart"}
+  target=lib/main.dart
+  if [[ -f $firebase_options ]]; then
+    cp "$firebase_options" lib/firebase_options.dart
+    target=lib/main_firebase.dart
+  else
+    say "No $firebase_options: building without sync with Google."
+  fi
   say "Building the release web app..."
-  flutter build web --release --no-web-resources-cdn
+  flutter build web --release --no-web-resources-cdn -t "$target"
 fi
 [[ -f build/web/index.html ]] || die "no build/web: run without NO_BUILD=1"
 commit=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)

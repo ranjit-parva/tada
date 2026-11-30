@@ -8,7 +8,10 @@
 #
 # From any checkout of this repo, it:
 #   1. checks: ~/ws/tada on main and clean, main not behind origin/main, commits made with
-#      the GitHub noreply address, gh signed in, the next tag free
+#      the GitHub noreply address, gh signed in, the next tag free, and the Firebase settings
+#      that sync needs (~/Library/Application Support/Tada/firebase/firebase_options.dart,
+#      which apk.sh and mac.sh copy in): a phone signed in to sync must never get a build
+#      without them
 #   2. bumps pubspec.yaml's version, patch +1 and build +1 (0.1.2+3 -> 0.1.3+4), committed as
 #      "Version 0.1.3+4" in the release worktree (~/ws/tada-worktrees/release, branch
 #      release, reset to main every time), so ~/ws/tada itself is never edited
@@ -58,6 +61,10 @@ email=$(git -C "$main" config user.email || true)
   die "commits would carry '$email'; this public repo uses the GitHub noreply address" \
     "(ARCHITECTURE.md, Working in this repo)"
 [[ -x $build_tools/apksigner && -x $build_tools/aapt2 ]] || die "no apksigner or aapt2 in $build_tools"
+firebase_options=${FIREBASE_OPTIONS:-"$HOME/Library/Application Support/Tada/firebase/firebase_options.dart"}
+[[ -f $firebase_options ]] ||
+  die "no $firebase_options: without it the release would have no sync with Google, and a" \
+    "phone signed in to sync would fall back to its old copy (ARCHITECTURE.md, Sync)"
 if [[ -z ${DRY_RUN:-} ]]; then
   git -C "$main" remote get-url origin >/dev/null 2>&1 || die "$main has no origin remote"
   gh repo view "$slug" --json name >/dev/null || die "gh can't see $slug (gh auth status?)"

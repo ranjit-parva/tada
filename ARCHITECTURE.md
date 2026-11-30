@@ -2,7 +2,7 @@
 
 Tada is a simple, fun to-do app: lists, due dates and quick add like Google Tasks, with a celebration every time you finish something.
 
-One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and builds an Android APK (Android, below), published on github.com/ranjit-parva/tada's Releases, from which the app updates itself (Releases and updates, below).
+One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and builds an Android APK (Android, below), published on github.com/ranjit-parva/tada's Releases, from which the app updates itself (Releases and updates, below). Signed in with Google, the phone and the Mac show the same lists (Sync, below); signed out, each keeps its own.
 
 ## Stack
 
@@ -10,6 +10,7 @@ One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and
 - Material comes from the `material_ui` package: `import 'package:material_ui/material_ui.dart';`. `package:flutter/material.dart` is deprecated in this Flutter and the analyzer flags it. Cupertino likewise: `package:cupertino_ui/cupertino_ui.dart`. `package:flutter/widgets.dart` is fine.
 - State: `flutter_riverpod` 3 with plain providers, no code generation.
 - Storage: `sembast`, in IndexedDB in a browser (`sembast_web`) and in one file on Android (`sembast` io, folder from `path_provider`). Why, and the API on top: Data API below.
+- Sync (T13): `firebase_core`, `firebase_auth`, `cloud_firestore` (FlutterFire), and `google_sign_in_android` with its platform interface for Android's account sheet; not the app-facing `google_sign_in`, whose web half loads Google's sign-in script at every start (Sync, below).
 - Every package must support web and Android (check the platform badges on pub.dev).
 - Android builds use the JDK and Android SDK T7 installed on this Mac (Android, below); macOS builds would need Xcode, which isn't installed. Check every change on the web, and Android-only ones (plugins, `android/`, reminders) in the emulator too.
 
@@ -25,12 +26,13 @@ One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and
 | `lib/fun/` | T5 `fun` | the celebration engine; `celebrations.dart` is shared (below) |
 | `lib/reminders/` | T7 `android` | due-date reminders: notifications on Android, nothing on the web |
 | `lib/update/` | T11 `updates` | in-app updates from GitHub releases on Android, nothing on the web |
+| `lib/sync/`, `firebase.json`, `.firebaserc`, `firestore.rules` | T13 `sync` | sync with Google through Cloud Firestore; `lib/main_firebase.dart`, the entry point with the real project |
 | `android/` | T7 `android` | Gradle, manifest, launcher icon, splash |
 | `assets/fonts/` | T4 `screens` | font files, declared under `flutter: fonts:` |
 | `assets/sounds/` | T5 `fun` | sounds, declared under `flutter: assets:` |
 | `tool/` | T1, T6, T7, T11, T12 | dev, Mac, APK, release, new-Mac setup and screenshot scripts; the app icon (`tool/icon/`) |
 | `web/` | T1, then T6 | `index.html`, `flutter_bootstrap.js`, `manifest.json`, icons, `fonts/noto/` |
-| `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/`, `test/update/` | T3, T4, T5, T7, T11 | tests for what each owns |
+| `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/`, `test/update/`, `test/sync/` | T3, T4, T5, T7, T11, T13 | tests for what each owns |
 
 Each folder has a one-line README.md naming its owner. Change another owner's files only additively (a new provider, a new member with a default body), never by rewriting them.
 
@@ -260,7 +262,7 @@ Plain `chrome --headless=new --screenshot --window-size=412,915 --virtual-time-b
 
 ## Android
 
-T7 `android` owns `android/`, `lib/reminders/`, `test/reminders/` and `tool/apk.sh`. The app is `dev.ranjit.tada`, called Tada, for Android 7 and later (minSdk 24, targetSdk 36), one universal APK of about 56 MB (arm64, arm and x86_64). Its only use of the internet is the updater's (Releases and updates, below): once a day it asks GitHub for the latest release, and it downloads the APK when you tap Update. Tasks never leave the phone.
+T7 `android` owns `android/`, `lib/reminders/`, `test/reminders/` and `tool/apk.sh`. The app is `dev.ranjit.tada`, called Tada, for Android 7 and later (minSdk 24, targetSdk 36), one universal APK of about 56 MB (arm64, arm and x86_64). Its only use of the internet is the updater's (Releases and updates, below): once a day it asks GitHub for the latest release, and it downloads the APK when you tap Update. Tasks never leave the phone, unless you sign in to sync them through Firestore (Sync, below).
 
 ```sh
 tool/apk.sh              # flutter build apk --release, then copy it to Application Support
@@ -274,7 +276,7 @@ The copy is `~/Library/Application Support/Tada/apk/tada-<version>-<commit>.apk`
 | What | Where |
 | --- | --- |
 | JDK 17 (Temurin 17.0.21.1, 310 MB) | `~/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home` |
-| Android SDK (9.2 GB) | `~/Library/Android/sdk`: platform-tools, platforms 35, 36 and 37.0, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1, emulator, system image android-36 google_apis arm64-v8a |
+| Android SDK (9.2 GB) | `~/Library/Android/sdk`: platform-tools, platforms 34, 35, 36 and 37.0 (Gradle fetched 34 itself for the Firebase plugins, 30 November), build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1, emulator, system image android-36 google_apis arm64-v8a |
 | SDK manager | `~/Library/Android/sdk/cmdline-tools/latest`; Homebrew's cask `android-commandlinetools` only bootstrapped it |
 | Gradle and Maven caches (3.7 GB) | `~/.gradle`: Gradle 9.5, AGP 9.3.1, Kotlin 2.4.20, as Flutter's template pins them |
 | The emulator (2.1 GB) | AVD `tada_api36` (Pixel 7, API 36) in `~/.android/avd` |
@@ -448,12 +450,12 @@ tool/setup-mac.sh --with-emulator    # also the emulator, its arm64 image and th
 Moving to a new Mac, in order:
 
 1. Install Homebrew (https://brew.sh; it brings Apple's Command Line Tools, so git and `/usr/bin/python3`) and do the "Next steps" it prints; install Google Chrome too. Without Homebrew the script says how to get it and stops.
-2. Bring over `~/.ssh` (or make a key and add it to GitHub) and the `tada-move-to-new-mac` folder from the old Mac's Downloads, and copy its `debug.keystore` to `~/.android/` before building any APK (Releases and updates, The signing key).
+2. Bring over `~/.ssh` (or make a key and add it to GitHub) and the `tada-move-to-new-mac` folder from the old Mac's Downloads, and copy its `debug.keystore` to `~/.android/` before building any APK (Releases and updates, The signing key), and its `firebase_options.dart` to `~/Library/Application Support/Tada/firebase/` (Sync, below; `setup-mac.sh` says the exact command).
 3. `git clone git@github.com:ranjit-parva/tada.git ~/ws/tada`, then `git -C ~/ws/tada config user.email 1586527+ranjit-parva@users.noreply.github.com`: a clone doesn't carry the repo's git config (Working in this repo).
 4. `~/ws/tada/tool/setup-mac.sh` in Terminal. It shows Google's SDK licenses and asks before installing the SDK, and ends with a list of what's left to do by hand (exit status 1 until nothing is).
 5. `gh auth login` if it says so. The first `tool/apk.sh` then downloads Gradle and its dependencies (3.7 GB).
 
-Tasks in the Mac app live in the old Mac's Chrome (its storage for http://127.0.0.1:4321, Ports above), and nothing here moves them; the phone's stay on the phone.
+Tasks in the Mac app live in the old Mac's Chrome (its storage for http://127.0.0.1:4321, Ports above), and nothing here moves them; the phone's stay on the phone. Signed in to sync, they're in the account too: sign in on the new Mac and they're there (Sync, below).
 
 | Step | What it does | "Already done" when |
 | --- | --- | --- |
@@ -465,7 +467,7 @@ Tasks in the Mac app live in the old Mac's Chrome (its storage for http://127.0.
 | Android SDK | `sdkmanager --install` of whichever of the eight packages (Toolchain on this Mac) are missing | each has its `package.xml` |
 | Emulator | with `--with-emulator`: `emulator`, the image, `avdmanager create avd -n tada_api36 -d pixel_7` | `~/.android/avd/tada_api36.ini` is there |
 | flutter | `flutter config --android-sdk … --jdk-dir …`, `flutter pub get`, `flutter doctor`'s summary | config matches; `.dart_tool` newer than the pubspecs |
-| Checks | the signing key, the repo's git email, `gh auth status`, `ssh -T git@github.com`, Chrome | they change nothing |
+| Checks | the signing key, the Firebase settings sync needs, the repo's git email, `gh auth status`, `ssh -T git@github.com`, Chrome | they change nothing |
 | Mac app | `tool/mac.sh` | the LaunchAgent and Tada.app are there, and 4321 serves `build.txt` |
 
 - Google's command-line tools 22.0: `cmdline-tools;latest` (23, as on this Mac) made `sdkmanager` a wrapper around Google's new Android CLI, whose `--licenses` does nothing and which sends usage metrics. The script downloads 22.0, the last with the classic `sdkmanager`, into a temporary folder (its SHA-256 pinned in the script; Google's index has its SHA-1), accepts the licenses and installs the packages with it, `cmdline-tools;latest` included, then deletes it. The license files it writes are byte for byte this Mac's; Flutter 3.50.1's doctor reads them, since the new `sdkmanager --licenses` can't say.
@@ -475,6 +477,65 @@ Tasks in the Mac app live in the old Mac's Chrome (its storage for http://127.0.
 - No sudo, nothing outside the user: Homebrew's cask, `~/Library/Java`, `~/Library/Android/sdk`, `~/.android`, Flutter's settings and what `tool/mac.sh` installs. It doesn't install Chrome, gh or an SSH key, or update Tada on the Mac (`tool/mac.sh` does, after a pull). `--dry-run` reads only local state: no downloads, no `flutter doctor`, no GitHub checks.
 
 T12's checks (30 November): on this Mac every step said "already done" (plain, `--with-emulator` and `--dry-run` runs), and `flutter config`, the SDK's packages and licenses, the JDK, the AVD, the quarantine flags, the Homebrew list and the LaunchAgent (same pid, same build) were unchanged afterwards. The install paths ran in scratch folders, leaving this Mac's untouched: the Temurin download and unpack, Google's tools 22.0 with `--accept-licenses`, seven missing packages, the AVD, and `flutter config` plus a `flutter doctor` with its Android toolchain ready. Not run for real: `brew install --cask flutter`, the licenses' interactive prompt, and `tool/mac.sh` on a Mac without the app.
+
+## Sync
+
+T13 `sync` owns `lib/sync/`, `test/sync/`, `lib/main_firebase.dart`, `firebase.json`, `.firebaserc` and `firestore.rules`. Signed in with Google (⋮ › Sync with Google), the phone and the Mac show the same lists, tasks and streak: the data lives in Cloud Firestore under the account, and each device keeps Firestore's offline copy, so it works offline and catches up. Signed out, Tada works exactly as before sync, and doesn't even load Firebase.
+
+```text
+ Phone (Android)                     Cloud Firestore                       Mac (Chrome)
+ TadaRepository                     users/{uid}/lists/{id}                TadaRepository
+   │ change ─▶ SyncingStore ─send─▶ users/{uid}/tasks/{id} ◀─send─ SyncingStore ◀─ change │
+   ▲ receive() ◀─ CloudWatch ◀──── users/{uid}/log/{id}  ────▶ CloudWatch ─▶ receive() ▲
+                                    (rules: only that uid)
+```
+
+- One document per record, holding the model's JSON (as on the device) under T3's id; last write wins per document. Firestore keeps its own offline copy: on the phone in the app's files, in IndexedDB on the web (shared by Tada's windows: `WebPersistentMultipleTabManager`).
+- The repository is the one `TadaRepository` for the app's life, so the screens, providers and reminders don't know about sync. Its store is a `SyncingStore` (`sync_store.dart`): this device's sembast store while signed out, and while signed in Firestore, which takes each change at once (shown at once, kept offline and after a restart, sent in order; `CloudStore.send` doesn't wait for the server). Tada's meta (schema, first run) stays on the device.
+- `CloudWatch` (`cloud_store.dart`) listens to the three collections and passes what other devices change to `TadaRepository.receive()`: documents with this device's own writes still pending are left out, records already exactly so change nothing, and changes are gathered for 40 ms, so a list deleted with its tasks arrives in one piece. A task whose list isn't there (yet) isn't shown. Its metadata gives the status: Synced, Saving…, Offline.
+- Streaks and done-today come from the synced completion log; Android's reminders follow `repository.changes`, so the other device's tasks are scheduled (once Tada on the phone has heard of them: Firestore delivers while Tada runs, and at its next start).
+
+| When | What happens (`SyncController`, `sync_controller.dart`) |
+| --- | --- |
+| Tada starts, signed out | opens this device's store, as before sync; Firebase isn't loaded |
+| Tada starts, signed in | opens on the account's data from Firestore's offline copy (offline too), then follows it |
+| ... and the account can't be reached | Paused: this device's own copy shows, editable; Try again (or the next start) merges what changed into the account |
+| first sign-in on a device | Google's popup (web) or account sheet (Android), then this device's data is merged into the account (below); the device's store keeps its data as a backup |
+| a change on either device | on the other within a second or two (the emulator check: under 3 s) |
+| one device offline | it says Offline, keeps every change, and both converge when it's back |
+| sign out | copies the account's latest into this device's store, which carries on alone |
+
+The merge (`planMerge`, `merge.dart`), at sign-in and after a pause:
+
+- Lists: the same id is the same list; one with the same name and emoji as an account's list is that list, so both devices' "🛒 Groceries" become one. Others are added after the account's lists.
+- Tasks: the same id is the same task, and the one changed last (`updatedAt`) wins. Both devices' other tasks are kept, in the matching list, except starter tasks: one the account has already isn't added again, and an untouched one isn't added to an account in use (the other device may have deleted it); a starter list left with nothing to add isn't added either.
+- The completion log: both devices' entries are kept, so streaks count both.
+- The baseline (`sync.baseline` in `shared_preferences`): the record ids last settled with the account, at sign-in or sign-out. One the account no longer has was deleted there and isn't brought back; one the device no longer has was deleted on the device since, and is deleted from the account. Empty at a first sign-in, so nothing is deleted then.
+
+The screens (`sync_sheet.dart`, Pop): ⋮ › "Sync with Google" (On, Offline or Paused beside it) opens a sheet: signed out, a card saying what sync does ("The same lists on your phone and your Mac") with Not now and Sign in with Google; signed in, the account, a small status chip and Sign out (which asks once); paused, what went wrong and Try again. The home screen shows one hint, "Your lists on your phone and Mac", at the bottom while sync is available and off, until it's dismissed or used (`sync.hintDone`).
+
+### The Firebase project and its settings
+
+The real project's settings (`lib/firebase_options.dart`, which FlutterFire generates, plus the web OAuth client id Android's sign-in needs) stay out of this public repo, since GitHub flags Google API keys in public repos:
+
+| What | Where, and who uses it |
+| --- | --- |
+| the real `firebase_options.dart` | `~/Library/Application Support/Tada/firebase/`, and a copy in `~/Downloads/tada-move-to-new-mac/`; `lib/firebase_options.dart` is gitignored |
+| `tool/apk.sh`, `tool/mac.sh` | copy it in and build `lib/main_firebase.dart`; without it they build `lib/main.dart`, with no sync, and say so |
+| `tool/release.sh` | refuses without it: a phone signed in to sync must never get a build without it |
+| `tool/setup-mac.sh` | checks it's there (or copies it from the move folder, with the command it prints) |
+| `lib/main_firebase.dart` | the real entry point; `flutter analyze` skips it, since a fresh clone lacks its import |
+| `lib/main.dart` | the committed stand-in, `lib/sync/firebase_demo.dart`: no sync, or with `--dart-define=TADA_FIREBASE_EMULATOR=127.0.0.1` the emulator's `demo-tada` |
+| `firestore.rules` | only the signed-in user reads or writes `users/{their uid}/**`; nothing else is open |
+
+### Emulator and tests
+
+- Firebase CLI: Google's standalone macOS binary in `~/.local/bin/firebase`, version 14.27.0, the last that runs the emulators on Java 17 (15 needs Java 21; Tada's JDK is Temurin 17, Android above). Usage reporting is off (`"usage": false` in `~/.config/configstore/firebase-tools.json`); it unpacks itself into `~/.cache/firebase`. `flutterfire_cli` is installed with `dart pub global activate flutterfire_cli`.
+- `test/sync/`: the merge (`merge_test.dart`), the Firestore store and watch on `fake_cloud_firestore` (`cloud_store_test.dart`), two devices syncing through one fake server with `firebase_auth_mocks` (`sync_controller_test.dart`: sign-in, live changes, restart, sign-out, re-sign-in, pause), and the sheet, menu and hint (`sync_ui_test.dart`).
+- `test/sync/e2e/run.sh`: builds the web app against the emulator, starts the Emulator Suite (auth and Firestore, `demo-tada`, `firebase.json`'s ports 9099 and 8080, no UI) and runs `check.mjs`: two headless Chromes with separate profiles (a "Mac" and a "phone") sign in through the real sheet to one emulator account and check the merge, add, tick and edit on one shown on the other, offline and back, a signed-in reload, the rules and sign-out (26 checks, about two minutes; it stops everything it starts). The emulator account is made up (`emulatorGoogleAccount`): the Auth emulator takes an unsigned Google token.
+- Driving Flutter web from a script: `check.mjs` turns on Flutter's semantics tree and taps labelled nodes; typing into a text field through it is unreliable in headless Chrome, so the edit it checks is a due date. Firebase's "Running in emulator mode" banner is hidden, as it covers the sheet's buttons. Not `firebase emulators:exec`: under it Firestore's web channel answered the browsers only after tens of seconds.
+
+T13's checks (30 November, against the emulator): the 26 checks above passed; unit tests 360 green; screenshots stayed outside the repo.
 
 ## Working in this repo
 

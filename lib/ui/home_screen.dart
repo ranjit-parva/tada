@@ -7,6 +7,7 @@ import 'package:tada/fun/celebrations.dart';
 import 'package:tada/fun/combo.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/state/providers.dart';
+import 'package:tada/sync/sync_sheet.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/ui/actions.dart';
 import 'package:tada/ui/header.dart';
@@ -125,6 +126,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             left: 0,
                             top: 0,
                             child: UpdateWatcher(),
+                          ),
+                          // The one hint about sync, until it's dismissed (lib/sync/).
+                          Positioned(
+                            left: tada.shape.barMargin,
+                            right: tada.shape.barMargin,
+                            top: 4,
+                            child: const SyncHint(),
                           ),
                           Positioned(
                             left: tada.shape.barMargin,

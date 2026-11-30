@@ -1,0 +1,1 @@
+Owner: T13 `sync`. Sync with Google: the same lists on the phone and the Mac, through Cloud Firestore (users/{uid}/lists, tasks, log) with Google sign-in; local-only while signed out. ARCHITECTURE.md, Sync.

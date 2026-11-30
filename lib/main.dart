@@ -1,22 +1,8 @@
-import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tada/sync/firebase_demo.dart';
+import 'package:tada/sync/start.dart';
 
-import 'package:tada/app.dart';
-import 'package:tada/data/device_store.dart';
-import 'package:tada/reminders/reminders.dart';
-import 'package:tada/state/providers.dart';
-
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  // Load the lists and tasks saved on this device (IndexedDB in Chrome, a file on
-  // Android) before the first frame, so screens never wait for them.
-  final repository = await openDeviceRepository();
-  runApp(
-    ProviderScope(
-      overrides: [repositoryProvider.overrideWithValue(repository)],
-      child: const TadaApp(),
-    ),
-  );
-  // Due-date reminders: notifications at due times on Android, nothing on the web.
-  startReminders(repository);
-}
+/// Tada. Built as it is, it keeps everything on the device, with no sync. Built with
+/// `--dart-define=TADA_FIREBASE_EMULATOR=127.0.0.1` it syncs through the Firebase
+/// Emulator Suite's demo project; Ranjit's builds sync through the real project from
+/// `lib/main_firebase.dart` (tool/apk.sh, tool/mac.sh). ARCHITECTURE.md, Sync.
+Future<void> main() => startTada(firebase: demoFirebaseSetup());

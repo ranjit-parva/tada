@@ -1,0 +1,1 @@
+Owner: T13 `sync`. Tests for lib/sync: the merge, the Firestore store and watch, two devices syncing through fake_cloud_firestore and firebase_auth_mocks, and the sheet; e2e/run.sh checks two real browsers against the Firebase Emulator Suite.

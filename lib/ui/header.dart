@@ -7,6 +7,8 @@ import 'package:tada/fun/daily_ring.dart';
 import 'package:tada/fun/fun_settings.dart';
 import 'package:tada/fun/streak_badge.dart';
 import 'package:tada/state/providers.dart';
+import 'package:tada/sync/sync_providers.dart';
+import 'package:tada/sync/sync_sheet.dart';
 import 'package:tada/theme/tada_look.dart';
 import 'package:tada/theme/tada_theme.dart';
 import 'package:tada/theme/theme_mode.dart';
@@ -257,11 +259,12 @@ class CalmChip extends StatelessWidget {
   }
 }
 
-enum _MenuChoice { editList, manageLists, checkUpdates }
+enum _MenuChoice { editList, manageLists, sync, checkUpdates }
 
 /// The ⋮ menu: calm mode, sound, haptics and theme (they change in place, the menu stays
-/// open), then editing this list and managing all lists, and on Android "Check for
-/// updates" with the installed version (lib/update/).
+/// open), then editing this list and managing all lists, then "Sync with Google" in a
+/// build that can sync (lib/sync/) and on Android "Check for updates" with the installed
+/// version (lib/update/).
 class HomeMenuButton extends ConsumerWidget {
   const HomeMenuButton({super.key});
 
@@ -272,6 +275,7 @@ class HomeMenuButton extends ConsumerWidget {
     final actions = TaskActions.of(context);
     final settings = ref.read(funSettingsProvider.notifier);
     final updates = ref.watch(updatePlatformProvider).supported;
+    final sync = ref.watch(syncStateProvider.select((s) => s.available));
     return PopupMenuButton<_MenuChoice>(
       key: const ValueKey('home-menu'),
       tooltip: 'Menu',
@@ -285,6 +289,8 @@ class HomeMenuButton extends ConsumerWidget {
             if (list != null) showListEditor(context, actions, list: list);
           case _MenuChoice.manageLists:
             showManageLists(context, actions);
+          case _MenuChoice.sync:
+            showSyncSheet(context);
           case _MenuChoice.checkUpdates:
             checkForUpdatesNow(context, ref);
         }
@@ -323,8 +329,20 @@ class HomeMenuButton extends ConsumerWidget {
             label: 'Manage lists',
           ),
         ),
+        if (sync || updates) const PopupMenuDivider(),
+        if (sync)
+          PopupMenuItem(
+            key: const ValueKey('menu-sync'),
+            value: _MenuChoice.sync,
+            child: _MenuRow(
+              icon: Icons.cloud_outlined,
+              label: 'Sync with Google',
+              trailing: SyncMenuLabel(
+                style: context.tada.text.chipStyle.copyWith(color: c.ink3),
+              ),
+            ),
+          ),
         if (updates) ...[
-          const PopupMenuDivider(),
           PopupMenuItem(
             key: const ValueKey('menu-check-updates'),
             value: _MenuChoice.checkUpdates,

@@ -2,7 +2,7 @@
 
 Tada is a simple, fun to-do app: lists, due dates and quick add like Google Tasks, with a celebration every time you finish something.
 
-One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and builds an Android APK (Android, below).
+One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and builds an Android APK (Android, below), published on github.com/ranjit-parva/tada's Releases, from which the app updates itself (Releases and updates, below).
 
 ## Stack
 
@@ -24,12 +24,13 @@ One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and
 | `lib/ui/`, `lib/theme/` | T4 `screens` | screens, widgets, colours, type, themes |
 | `lib/fun/` | T5 `fun` | the celebration engine; `celebrations.dart` is shared (below) |
 | `lib/reminders/` | T7 `android` | due-date reminders: notifications on Android, nothing on the web |
+| `lib/update/` | T11 `updates` | in-app updates from GitHub releases on Android, nothing on the web |
 | `android/` | T7 `android` | Gradle, manifest, launcher icon, splash |
 | `assets/fonts/` | T4 `screens` | font files, declared under `flutter: fonts:` |
 | `assets/sounds/` | T5 `fun` | sounds, declared under `flutter: assets:` |
-| `tool/` | T1, T6, T7 | dev, Mac, APK and screenshot scripts; the app icon (`tool/icon/`) |
+| `tool/` | T1, T6, T7, T11 | dev, Mac, APK, release and screenshot scripts; the app icon (`tool/icon/`) |
 | `web/` | T1, then T6 | `index.html`, `flutter_bootstrap.js`, `manifest.json`, icons, `fonts/noto/` |
-| `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/` | T3, T4, T5, T7 | tests for what each owns |
+| `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/`, `test/update/` | T3, T4, T5, T7, T11 | tests for what each owns |
 
 Each folder has a one-line README.md naming its owner. Change another owner's files only additively (a new provider, a new member with a default body), never by rewriting them.
 
@@ -259,7 +260,7 @@ Plain `chrome --headless=new --screenshot --window-size=412,915 --virtual-time-b
 
 ## Android
 
-T7 `android` owns `android/`, `lib/reminders/`, `test/reminders/` and `tool/apk.sh`. The app is `dev.ranjit.tada`, called Tada, for Android 7 and later (minSdk 24, targetSdk 36), one universal APK of about 56 MB (arm64, arm and x86_64). It needs no internet permission: nothing leaves the phone.
+T7 `android` owns `android/`, `lib/reminders/`, `test/reminders/` and `tool/apk.sh`. The app is `dev.ranjit.tada`, called Tada, for Android 7 and later (minSdk 24, targetSdk 36), one universal APK of about 56 MB (arm64, arm and x86_64). Its only use of the internet is the updater's (Releases and updates, below): once a day it asks GitHub for the latest release, and it downloads the APK when you tap Update. Tasks never leave the phone.
 
 ```sh
 tool/apk.sh              # flutter build apk --release, then copy it to Application Support
@@ -291,7 +292,7 @@ Release builds are signed with this Mac's Android debug key, Flutter's template 
 
 - Android installs an update only over an app signed with the same key: keep `~/.android/debug.keystore` and back it up. If it's lost, Tada has to be uninstalled from the phone (and its tasks with it) before a build with a new key goes on.
 - Each update needs a higher build number: bump the `+N` in pubspec.yaml's `version:` (0.1.0+1 was the first APK, 0.1.1+2 the next; the name before `+` is what Android shows).
-- To update: bump the version, `tool/apk.sh`, then install the new APK over the old one (`adb install -r <apk>` over USB, or open the file on the phone). Tasks, settings and scheduled reminders stay.
+- To update: bump the version, `tool/apk.sh`, then install the new APK over the old one (`adb install -r <apk>` over USB, or open the file on the phone). Tasks, settings and scheduled reminders stay. From 0.1.2 on, `tool/release.sh` does all of it and phones update themselves (Releases and updates, below).
 
 ### What's Android-specific
 
@@ -352,12 +353,91 @@ $adb logcat -d -b crash                                          # crashes
 $adb emu kill                                                    # stop it
 ```
 
-T7's checks (27 November): the starter lists on first launch; a tick's burst, sound (SoundPool) and haptics (touch feedback); quick add; data after a force-stop; the permission dialog at the first time set; reminders inexact and exact, in the shade, opening Tada; cancelled on completion and back on Undo; back after a force-stop, a reboot and an update; dark mode; no crash. Screenshots: `bridge-personal/projects/tasks/raw/android/`.
+T7's checks (27 November): the starter lists on first launch; a tick's burst, sound (SoundPool) and haptics (touch feedback); quick add; data after a force-stop; the permission dialog at the first time set; reminders inexact and exact, in the shade, opening Tada; cancelled on completion and back on Undo; back after a force-stop, a reboot and an update; dark mode; no crash. Screenshots stayed outside the repo.
+
+## Releases and updates
+
+T11 `updates` owns `lib/update/`, `test/update/` and `tool/release.sh`. Tada for Android updates itself from the releases of github.com/ranjit-parva/tada, the same public repo that holds the code: a phone checks the latest release once a day, shows a card when it's newer, and one tap installs it. The web app has no updater: the Mac app updates with `tool/mac.sh`, which `release.sh` runs.
+
+```text
+Mac: tool/release.sh "what's new"                   Phone: Tada 0.1.2 (lib/update/)
+ 1 checks: main clean and pushed, gh, tag free          launch (once a day), or ⋮ Check for updates
+ 2 bump 0.1.2+3 -> 0.1.3+4 in the release worktree      GET api.github.com/repos/ranjit-parva/
+ 3 tool/apk.sh; check version and signing key               tada/releases/latest
+ 4 merge into main, tag v0.1.3, push main + tag         newer? card "✨ Tada 0.1.3 is here"
+ 5 gh release create v0.1.3 tada-0.1.3-build4.apk       Update: APK to cache/updates/, ring fills
+ 6 check latest = v0.1.3, APK downloads intact          first time: "Allow from this source"
+ 7 tool/mac.sh                                          the installer replaces Tada, tasks stay
+```
+
+```sh
+tool/release.sh "What's new, in a sentence or two"   # publish the next version
+DRY_RUN=1 tool/release.sh "..."                     # bump and build only, in the release worktree
+```
+
+- A release is tag `v0.1.3`, title "Tada 0.1.3", the notes as given, and one asset, `tada-0.1.3-build4.apk`: the build number in the name lets the updater compare builds, and Android installs only a higher one. A copy stays in `~/Library/Application Support/Tada/apk/release/`.
+- `~/ws/tada` stays clean: the bump is committed in `~/ws/tada-worktrees/release` (branch `release`, reset to main on every run), built there, then fast-forwarded into main. The script stops before merging if anything is off (main not clean or behind `origin/main`, the tag taken, the APK's version or key wrong), so nothing is half-published. If it fails after the push, it prints the `gh release create` command that finishes the job: run that, not the script (which would bump again).
+- Phones see a release at their next daily check, or at once from ⋮ > Check for updates.
+
+### The updater
+
+| File | What |
+| --- | --- |
+| `app_version.dart` | `AppVersion` "0.1.2+3": compares names, then builds |
+| `release.dart` | `latestReleaseUrl`; `Release.fromGitHub`: tag, APK, its build, notes |
+| `update_check.dart` | `UpdateChecker`: once a day (`update.lastCheck`); failures don't count |
+| `update_platform*.dart` | the seam: Android's (HTTP, download, `UpdateInstaller.kt`), else none |
+| `update_card.dart` | Pop's card; steps offer, downloading, allow, installing, ready, failed |
+| `updates.dart` | providers; `UpdateWatcher` (launch check); `checkForUpdatesNow` (menu) |
+
+| When | What happens |
+| --- | --- |
+| Tada starts | 3 s after home appears, if the last good check is a day old: asks the API |
+| a newer release | the card once nothing is open on top: its notes, Update, Later |
+| no news, offline, rate limit | nothing shows; a failure doesn't count: the next launch retries |
+| ⋮ > Check for updates | shows v0.1.2; checks now: the card, "You're up to date…" or a retry note |
+| Update | downloads to the cache's `updates/` (size checked); the ring shows MB and % |
+| first update from Tada | "Let Tada install updates": Allow opens Android's switch; then on |
+| Android's installer | "Do you want to update this app?" Update: tasks, settings, reminders stay |
+| installer cancelled | "Ready when you are" and Install; Later closes it till the next check |
+| download failed | "Couldn't download the update. Tada will try again next time." |
+
+- The Android side is a small channel, `dev.ranjit.tada/update`, in `android/app/src/main/kotlin/dev/ranjit/tada/UpdateInstaller.kt`: the installed version (package manager), `canRequestPackageInstalls`, the "Install unknown apps" page for Tada, and an `ACTION_VIEW` of the APK through the FileProvider `dev.ranjit.tada.updates` (`res/xml/update_paths.xml`, the cache folder's `updates/` only). No plugin: the Flutter embedding already brings `androidx.core`.
+- Permissions: `INTERNET` (the updater only) and `REQUEST_INSTALL_PACKAGES`. Android still asks the user to confirm each install, and installs the APK only if it carries Tada's signature and a higher build number, so a tampered download can't replace the app.
+- Old APKs in `updates/` are deleted at launch once the installed version has caught up.
+
+### The signing key
+
+Every release must be signed with `~/.android/debug.keystore`, certificate SHA-256 `b57e9477…c3aa2f` (in full under Android, Signing and updates): `release.sh` checks the APK with `apksigner` and refuses any other key. The keystore is not in the repo and must never be (the repo is public); back it up. If it's lost, no installed Tada can update: each phone must uninstall Tada (losing its tasks) and install a release signed with the new key, and `release.sh`'s `cert=` must change.
+
+### Rolling back
+
+Android never installs a lower build over a higher one, so a rollback is a newer release with the old code: revert the bad change on main (in a worktree, merged as usual), then `tool/release.sh "Back to how 0.1.2 worked"`, which publishes 0.1.4+5. Phones on the bad 0.1.3 get it at their next daily check, or at once from the menu. Leave the bad release up until the new one is out: deleting it makes 0.1.2 the latest, which phones on 0.1.3 can't install, so they'd be offered nothing. Afterwards its notes can say it was replaced.
+
+### Checking it in the emulator
+
+No test release needs publishing: build a low and a high version whose updater asks a mock, serve a fake `latest.json` and the high APK from a scratch folder, and let the emulator reach it through `adb reverse` (Dart allows plain HTTP only to localhost; the decks tutor holds 8765 on this Mac, so serve elsewhere and map 8765 to it).
+
+```sh
+url=http://localhost:8765/latest.json
+flutter build apk --release --build-name=0.1.1 --build-number=2 --dart-define=TADA_UPDATE_URL=$url
+cp build/app/outputs/flutter-apk/app-release.apk "$SCRATCH/low.apk"
+flutter build apk --release --build-name=0.1.9 --build-number=9 --dart-define=TADA_UPDATE_URL=$url
+cp build/app/outputs/flutter-apk/app-release.apk "$SCRATCH/mock/tada-0.1.9-build9.apk"
+# $SCRATCH/mock/latest.json: GitHub's shape (tag_name, assets[].name, size, browser_download_url
+# http://localhost:8765/tada-0.1.9-build9.apk, body)
+python3 -m http.server 8781 --bind 127.0.0.1 --directory "$SCRATCH/mock" &
+$adb reverse tcp:8765 tcp:8781; $adb install -r "$SCRATCH/low.apk"
+$adb shell appops set dev.ranjit.tada REQUEST_INSTALL_PACKAGES default   # back to "not allowed"
+```
+
+T11's checks (30 November), over T7's emulator data: the card on launch; ⋮ showing v0.1.1; the ring mid-download; the allow step, Android's switch, and the installer opening on return; "App installed"; 0.1.9 with every task (and one added just before) intact, saying it's up to date; then 0.1.1 updating to the real 0.1.2 from GitHub. Screenshots stayed outside the repo.
 
 ## Working in this repo
 
-- `~/ws/tada` is a local git repo (branch `main`, no remote). It stays on `main` and clean: never edit or commit in it directly. Each worker works in its own worktree: `git -C ~/ws/tada worktree add ~/ws/tada-worktrees/<feature> -b <feature> main`.
-- Merge when done and checked: in the worktree, `git rebase main` (a conflict in pubspec.yaml: keep both sides' dependencies, then regenerate pubspec.lock with `flutter pub get` and re-run the checks), then `git -C ~/ws/tada merge --ff-only <feature>` (if main moved meanwhile, rebase again). Leave the worktree in place afterwards.
+- `~/ws/tada` is the checkout of `main` of github.com/ranjit-parva/tada, a public repo (`origin`, over SSH: `git@github.com:ranjit-parva/tada.git`). It stays on `main` and clean: never edit or commit in it directly. Each worker works in its own worktree: `git -C ~/ws/tada worktree add ~/ws/tada-worktrees/<feature> -b <feature> main`.
+- Merge when done and checked: in the worktree, `git rebase main` (a conflict in pubspec.yaml: keep both sides' dependencies, then regenerate pubspec.lock with `flutter pub get` and re-run the checks), then `git -C ~/ws/tada merge --ff-only <feature>` (if main moved meanwhile, rebase again), then push it: `git -C ~/ws/tada push origin main`. Main is pushed after every merge; feature branches stay local, and only main and the release tags go to GitHub. Leave the worktree in place afterwards.
+- The repo is public: never commit secrets, keystores, `key.properties`, tokens, `.env` files, build output or local scratch paths (`.gitignore` and `android/.gitignore` cover the usual ones). Commits carry the GitHub noreply address `1586527+ranjit-parva@users.noreply.github.com`, set as `user.email` in `~/ws/tada`'s git config, which every worktree shares (`tool/release.sh` refuses any other). Main's history was rewritten to that address before the first push (30 November), so the worker branches from before then no longer share history with main; they are finished, leave them be.
 - Before merging: `flutter analyze` clean, `flutter test` green, `flutter build web` OK, and for anything visible a `tool/shot.sh` screenshot you have looked at.
 - Small commits with plain messages; no AI or Claude co-author trailer.
 

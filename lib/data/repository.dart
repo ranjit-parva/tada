@@ -420,6 +420,76 @@ class TadaRepository {
     return reopened;
   }
 
+  // Sync (lib/sync/, T13)
+
+  /// Takes in a change made elsewhere and already saved there, such as another device's
+  /// edit arriving through sync: updates what's in memory and tells listeners, but saves
+  /// nothing. Records that are already exactly so are skipped, so an echo of an earlier
+  /// change tells nobody. A task whose list isn't here (yet) is kept but left out of
+  /// [data] until the list arrives. If the change leaves no list at all, one empty list is
+  /// made and saved, as [open] does.
+  void receive(StoreChange change) {
+    var changed = false;
+    for (final list in change.putLists) {
+      if (_lists[list.id] != list) {
+        _lists[list.id] = list;
+        changed = true;
+      }
+    }
+    for (final id in change.deleteLists) {
+      changed = _lists.remove(id) != null || changed;
+    }
+    for (final task in change.putTasks) {
+      if (_tasks[task.id] != task) {
+        _tasks[task.id] = task;
+        changed = true;
+      }
+    }
+    for (final id in change.deleteTasks) {
+      changed = _tasks.remove(id) != null || changed;
+    }
+    for (final entry in change.putLog) {
+      if (_log[entry.id] != entry) {
+        _log[entry.id] = entry;
+        changed = true;
+      }
+    }
+    for (final id in change.deleteLog) {
+      changed = _log.remove(id) != null || changed;
+    }
+    if (_lists.isEmpty) {
+      _write(lists: [_defaultList()]); // tells listeners too
+    } else if (changed) {
+      _data = _snapshot();
+      if (!_changes.isClosed) _changes.add(_data);
+    }
+  }
+
+  /// Replaces every list, task and completion in memory with [snapshot]'s and tells
+  /// listeners, saving nothing: for switching to data that's kept elsewhere, such as
+  /// signing in to sync or out of it. The store's meta stays. With no lists in
+  /// [snapshot], one empty list is made and saved, as [open] does.
+  void replaceAll(StoreSnapshot snapshot) {
+    _lists
+      ..clear()
+      ..addEntries([for (final list in snapshot.lists) MapEntry(list.id, list)]);
+    _tasks
+      ..clear()
+      ..addEntries([for (final task in snapshot.tasks) MapEntry(task.id, task)]);
+    _log
+      ..clear()
+      ..addEntries([for (final entry in snapshot.log) MapEntry(entry.id, entry)]);
+    if (_lists.isEmpty) {
+      _write(lists: [_defaultList()]);
+    } else {
+      _data = _snapshot();
+      if (!_changes.isClosed) _changes.add(_data);
+    }
+  }
+
+  TaskList _defaultList() =>
+      TaskList(id: _ids.next(clock.now()), name: defaultListName, createdAt: clock.now());
+
   // Internals
 
   /// First-run seeding, schema stamp and repairs, saved as one change.
@@ -539,9 +609,12 @@ class TadaRepository {
     }
   }
 
+  // A task without its list can only come from sync, for a moment (its list is on its
+  // way) or after one device deleted the list while another edited the task; it isn't
+  // shown (see [receive]).
   TadaData _snapshot() => TadaData(
     lists: _lists.values.toList(),
-    tasks: _tasks.values,
+    tasks: _tasks.values.where((task) => _lists.containsKey(task.listId)),
     log: _log.values.toList(),
   );
 

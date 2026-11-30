@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The updater's downloads (lib/update/), in the app's cache folder, shared with Android's
+     installer through the FileProvider in AndroidManifest.xml. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

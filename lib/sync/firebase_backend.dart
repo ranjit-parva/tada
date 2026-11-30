@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 
 import 'firebase_setup.dart';
 import 'sync_backend.dart';
@@ -76,13 +76,16 @@ class FirebaseSyncBackend implements SyncBackend {
           GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'}),
         );
       } else {
-        final google = GoogleSignIn.instance;
-        await (_googleReady ??= google.initialize(
-          serverClientId: setup.googleServerClientId,
+        // Android's Credential Manager account sheet, through google_sign_in_android
+        // itself: the app-facing google_sign_in package would bring its web half along,
+        // which loads Google's sign-in script at every start, signed in or not.
+        final google = GoogleSignInPlatform.instance;
+        await (_googleReady ??= google.init(
+          InitParameters(serverClientId: setup.googleServerClientId),
         ));
-        final account = await google.authenticate();
+        final result = await google.authenticate(const AuthenticateParameters());
         credential = await _auth.signInWithCredential(
-          GoogleAuthProvider.credential(idToken: account.authentication.idToken),
+          GoogleAuthProvider.credential(idToken: result.authenticationTokens.idToken),
         );
       }
       return _account(credential.user!);
@@ -109,7 +112,7 @@ class FirebaseSyncBackend implements SyncBackend {
     await _auth.signOut();
     if (_googleReady != null) {
       try {
-        await GoogleSignIn.instance.signOut();
+        await GoogleSignInPlatform.instance.signOut(const SignOutParams());
       } catch (_) {
         // Firebase is signed out, which is what counts.
       }

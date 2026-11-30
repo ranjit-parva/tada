@@ -28,7 +28,7 @@ One Flutter codebase runs in Chrome on Ranjit's Mac (at phone size, 412x915) and
 | `android/` | T7 `android` | Gradle, manifest, launcher icon, splash |
 | `assets/fonts/` | T4 `screens` | font files, declared under `flutter: fonts:` |
 | `assets/sounds/` | T5 `fun` | sounds, declared under `flutter: assets:` |
-| `tool/` | T1, T6, T7, T11 | dev, Mac, APK, release and screenshot scripts; the app icon (`tool/icon/`) |
+| `tool/` | T1, T6, T7, T11, T12 | dev, Mac, APK, release, new-Mac setup and screenshot scripts; the app icon (`tool/icon/`) |
 | `web/` | T1, then T6 | `index.html`, `flutter_bootstrap.js`, `manifest.json`, icons, `fonts/noto/` |
 | `test/data/`, `test/ui/`, `test/fun/`, `test/reminders/`, `test/update/` | T3, T4, T5, T7, T11 | tests for what each owns |
 
@@ -283,7 +283,7 @@ The copy is `~/Library/Application Support/Tada/apk/tada-<version>-<commit>.apk`
 - Flutter knows both: `flutter config --android-sdk ~/Library/Android/sdk --jdk-dir <the JDK home above>`, so `flutter doctor` shows the Android toolchain ready (its Xcode warning is fine). Analytics stay off.
 - The JDK is Adoptium's tarball, checksum-checked and unpacked in the user's Java folder, not Homebrew's `openjdk@17`: that formula would have upgraded five shared libraries (brotli, libunistring, pcre2, xz, lz4) that other tools use. No sudo anywhere; the SDK licenses were accepted with `sdkmanager --licenses`.
 - `sdkmanager` in cmdline-tools 23 is a wrapper around Google's new Android CLI (`~/.android/bin/android-cli`), which sends usage metrics unless called with `--no-metrics`.
-- Gatekeeper: Homebrew's Flutter download marks every binary as downloaded from the internet, and the first run of each one waits for macOS's "Are you sure you want to open it?". The binaries the web build runs had been approved before; the three Android `gen_snapshot`s (`bin/cache/artifacts/engine/android-*-release/darwin-x64/`) weren't, so the first APK build hung behind three of those dialogs. T7 marked those three approved the same way (quarantine flag `0381` to `03c1`). After a Flutter upgrade, `tool/apk.sh` says if it's needed again: run each one once in Terminal and click Open.
+- Gatekeeper: Homebrew's Flutter download marks every binary as downloaded from the internet, and the first run of each one waits for macOS's "Are you sure you want to open it?". The binaries the web build runs had been approved before; the three Android `gen_snapshot`s (`bin/cache/artifacts/engine/android-*-release/darwin-x64/`) weren't, so the first APK build hung behind three of those dialogs. T7 marked those three approved the same way (quarantine flag `0381` to `03c1`). After a Flutter upgrade, `tool/apk.sh` says if it's needed again: run each one once in Terminal and click Open, or run `tool/setup-mac.sh`, which marks them the same way (New Mac, below).
 - Gradle's daemon keeps up to 8 GB (`android/gradle.properties`, the template's) and stays up for three hours after a build: `android/gradlew --stop` frees it.
 
 ### Signing and updates
@@ -433,6 +433,48 @@ $adb shell appops set dev.ranjit.tada REQUEST_INSTALL_PACKAGES default   # back 
 ```
 
 T11's checks (30 November), over T7's emulator data: the card on launch; ⋮ showing v0.1.1; the ring mid-download; the allow step, Android's switch, and the installer opening on return; "App installed"; 0.1.9 with every task (and one added just before) intact, saying it's up to date. Then a 0.1.1 build of the same code against the real GitHub: a check while this network's API quota was used up said "Couldn't check"; once it reset, the card offered the published 0.1.2, the APK came down from the release, the installer cancelled once came back as "Ready when you are", Install replaced the app, and 0.1.2 says it's up to date with the tasks intact. Screenshots stayed outside the repo.
+
+## New Mac
+
+T12 `setup` owns `tool/setup-mac.sh`: one command that brings a fresh Apple-silicon Mac to the toolchain this Mac has (Stack; Android, Toolchain on this Mac) and installs the Mac app (Run, Tada on the Mac), or checks a Mac that has them. Every step looks first and prints "already done" when there's nothing to do, so it's safe to run again.
+
+```sh
+tool/setup-mac.sh                    # set up what's missing, check the rest, install the Mac app
+tool/setup-mac.sh --dry-run          # only the plan: what's done, what it would do (no network)
+tool/setup-mac.sh --accept-licenses  # accept Google's Android SDK licenses without asking
+tool/setup-mac.sh --with-emulator    # also the emulator, its arm64 image and the AVD tada_api36
+```
+
+Moving to a new Mac, in order:
+
+1. Install Homebrew (https://brew.sh; it brings Apple's Command Line Tools, so git and `/usr/bin/python3`) and do the "Next steps" it prints; install Google Chrome too. Without Homebrew the script says how to get it and stops.
+2. Bring over `~/.ssh` (or make a key and add it to GitHub) and the `tada-move-to-new-mac` folder from the old Mac's Downloads, and copy its `debug.keystore` to `~/.android/` before building any APK (Releases and updates, The signing key).
+3. `git clone git@github.com:ranjit-parva/tada.git ~/ws/tada`, then `git -C ~/ws/tada config user.email 1586527+ranjit-parva@users.noreply.github.com`: a clone doesn't carry the repo's git config (Working in this repo).
+4. `~/ws/tada/tool/setup-mac.sh` in Terminal. It shows Google's SDK licenses and asks before installing the SDK, and ends with a list of what's left to do by hand (exit status 1 until nothing is).
+5. `gh auth login` if it says so. The first `tool/apk.sh` then downloads Gradle and its dependencies (3.7 GB).
+
+Tasks in the Mac app live in the old Mac's Chrome (its storage for http://127.0.0.1:4321, Ports above), and nothing here moves them; the phone's stay on the phone.
+
+| Step | What it does | "Already done" when |
+| --- | --- | --- |
+| Flutter | `brew install --cask flutter` with `HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1`; never `brew upgrade` | the cask is installed |
+| Gatekeeper | sets the approved bit (0x40) in the quarantine flag of the 9 Flutter binaries Tada's tools run | none of them waits for approval |
+| Analytics | `flutter --disable-analytics`, one setting for flutter and dart | `reporting=0` in `~/.dart-tool/dart-flutter-telemetry.config` |
+| JDK 17 | Adoptium API's latest Temurin 17 for aarch64, its SHA-256 checked, unpacked as `temurin-17.jdk` | its `release` says 17 |
+| SDK licenses | Google's `sdkmanager --licenses`: shows each and asks (`--accept-licenses` answers yes) | `licenses/android-sdk-license` is there |
+| Android SDK | `sdkmanager --install` of whichever of the eight packages (Toolchain on this Mac) are missing | each has its `package.xml` |
+| Emulator | with `--with-emulator`: `emulator`, the image, `avdmanager create avd -n tada_api36 -d pixel_7` | `~/.android/avd/tada_api36.ini` is there |
+| flutter | `flutter config --android-sdk … --jdk-dir …`, `flutter pub get`, `flutter doctor`'s summary | config matches; `.dart_tool` newer than the pubspecs |
+| Checks | the signing key, the repo's git email, `gh auth status`, `ssh -T git@github.com`, Chrome | they change nothing |
+| Mac app | `tool/mac.sh` | the LaunchAgent and Tada.app are there, and 4321 serves `build.txt` |
+
+- Google's command-line tools 22.0: `cmdline-tools;latest` (23, as on this Mac) made `sdkmanager` a wrapper around Google's new Android CLI, whose `--licenses` does nothing and which sends usage metrics. The script downloads 22.0, the last with the classic `sdkmanager`, into a temporary folder (its SHA-256 pinned in the script; Google's index has its SHA-1), accepts the licenses and installs the packages with it, `cmdline-tools;latest` included, then deletes it. The license files it writes are byte for byte this Mac's; Flutter 3.50.1's doctor reads them, since the new `sdkmanager --licenses` can't say.
+- Gatekeeper: the 9 are `dart`, `dartvm` and `dartaotruntime`, the web build's `impellerc` and `font-subset`, `flutter test`'s `flutter_tester`, and the three `android-*-release` `gen_snapshot`s; the rest of Flutter stays as Homebrew left it. It's what clicking Open in each dialog does, and what T7 did by hand (Toolchain on this Mac). They're approved before the first `flutter` command, so no dialog ever shows; after a Flutter upgrade, run the script again for the new ones.
+- Flutter comes at the cask's current version, which on a new Mac may be newer than 3.50.1 (Stack): the script says so when it is.
+- The signing key: it never makes one. Gradle makes a new `~/.android/debug.keystore` at the first APK build if there's none, and nothing signed with that can update the phone's Tada, so copy the old one first. The script flags a key that differs from the move folder's copy (a build got there first): copy the old one over it.
+- No sudo, nothing outside the user: Homebrew's cask, `~/Library/Java`, `~/Library/Android/sdk`, `~/.android`, Flutter's settings and what `tool/mac.sh` installs. It doesn't install Chrome, gh or an SSH key, or update Tada on the Mac (`tool/mac.sh` does, after a pull). `--dry-run` reads only local state: no downloads, no `flutter doctor`, no GitHub checks.
+
+T12's checks (30 November): on this Mac every step said "already done" (plain, `--with-emulator` and `--dry-run` runs), and `flutter config`, the SDK's packages and licenses, the JDK, the AVD, the quarantine flags, the Homebrew list and the LaunchAgent (same pid, same build) were unchanged afterwards. The install paths ran in scratch folders, leaving this Mac's untouched: the Temurin download and unpack, Google's tools 22.0 with `--accept-licenses`, seven missing packages, the AVD, and `flutter config` plus a `flutter doctor` with its Android toolchain ready. Not run for real: `brew install --cask flutter`, the licenses' interactive prompt, and `tool/mac.sh` on a Mac without the app.
 
 ## Working in this repo
 

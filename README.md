@@ -14,6 +14,7 @@ Your tasks live only on your phone. The one thing Tada fetches from the internet
 
 ## On the Mac, and working on it
 
+- `tool/setup-mac.sh` sets up a new Mac in one go: Flutter, the JDK, the Android SDK and the Mac app, plus checks for the signing key, gh and SSH. Safe to run again: whatever is there is "already done" ([ARCHITECTURE.md](ARCHITECTURE.md), New Mac).
 - `tool/mac.sh` installs or updates Tada on the Mac: a small server on http://127.0.0.1:4321 that starts at login, and `~/Applications/Tada.app`, which opens Tada in its own phone-sized Chrome window. `tool/mac.sh uninstall` removes them.
 - `tool/apk.sh` builds the Android APK (with due-date reminders) and keeps a copy in `~/Library/Application Support/Tada/apk/`.
 - `tool/release.sh "<what's new>"` publishes the next version to Releases, where phones pick it up.

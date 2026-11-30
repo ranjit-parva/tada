@@ -97,7 +97,9 @@ git -C "$wt" commit --quiet -m "Version $name+$build" -- pubspec.yaml
 (cd "$wt" && tool/apk.sh)
 apk="$apk_dir/tada-$name-$(git -C "$wt" rev-parse --short HEAD).apk"
 [[ -f $apk ]] || die "no $apk after the build"
-badging=$("$build_tools/aapt2" dump badging "$apk" | head -1)
+# The first line only, without `| head -1`, which kills aapt2 with SIGPIPE under pipefail.
+badging=$("$build_tools/aapt2" dump badging "$apk")
+badging=${badging%%$'\n'*}
 [[ $badging == *"versionCode='$build'"* && $badging == *"versionName='$name'"* ]] ||
   die "the APK isn't $name+$build: $badging"
 signer=$("$build_tools/apksigner" verify --print-certs "$apk" |

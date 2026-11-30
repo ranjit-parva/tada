@@ -110,9 +110,14 @@ class FirebaseSyncBackend implements SyncBackend {
   @override
   Future<void> signOut() async {
     await _auth.signOut();
-    if (_googleReady != null) {
+    if (!kIsWeb && !setup.usesEmulator) {
+      // Android's sign-in too (also after a restart), so the next sign-in asks which account.
       try {
-        await GoogleSignInPlatform.instance.signOut(const SignOutParams());
+        final google = GoogleSignInPlatform.instance;
+        await (_googleReady ??= google.init(
+          InitParameters(serverClientId: setup.googleServerClientId),
+        ));
+        await google.signOut(const SignOutParams());
       } catch (_) {
         // Firebase is signed out, which is what counts.
       }

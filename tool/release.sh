@@ -131,16 +131,13 @@ trap 'say "stopped after pushing $tag. Finish by hand:" >&2
 gh release create "$tag" "$asset" --repo "$slug" --title "Tada $name" --notes "$notes" \
   --verify-tag >/dev/null
 
-# 6. What phones see: the API's latest release (unauthenticated, as Tada asks), and its APK.
+# 6. What phones see: the latest release (the endpoint Tada asks, here through gh, so the
+# unauthenticated 60-an-hour quota this network shares can't fail a release), and its APK.
 latest=""
 for _ in 1 2 3 4 5 6; do
-  latest=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$slug/releases/latest" | /usr/bin/python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-a = [x for x in d.get("assets", []) if x["name"].endswith(".apk")]
-print(d["tag_name"], a[0]["browser_download_url"] if a else "-", a[0]["size"] if a else 0)
-' 2>/dev/null) || latest=""
+  latest=$(gh api "repos/$slug/releases/latest" --jq '[.tag_name,
+    (first(.assets[] | select(.name | endswith(".apk"))) | .browser_download_url, .size)]
+    | map(tostring) | join(" ")' 2>/dev/null) || latest=""
   [[ ${latest%% *} == "$tag" ]] && break
   sleep 5
 done

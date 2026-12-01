@@ -520,13 +520,35 @@ The real project's settings (`lib/firebase_options.dart`, which FlutterFire gene
 
 | What | Where, and who uses it |
 | --- | --- |
-| the real `firebase_options.dart` | `~/Library/Application Support/Tada/firebase/`, and a copy in `~/Downloads/tada-move-to-new-mac/`; `lib/firebase_options.dart` is gitignored |
+| the real `firebase_options.dart` | `~/Library/Application Support/Tada/firebase/`, and a copy in `~/Downloads/tada-move-to-new-mac/`; `lib/firebase_options.dart` is gitignored; `tool/firebase_options.py` writes it (below) |
 | `tool/apk.sh`, `tool/mac.sh` | copy it in and build `lib/main_firebase.dart`; without it they build `lib/main.dart`, with no sync, and say so |
-| `tool/release.sh` | refuses without it: a phone signed in to sync must never get a build without it |
+| `tool/release.sh` | refuses without it, or while its `googleServerClientId` is null: a phone signed in to sync must never get a build that can't sync |
 | `tool/setup-mac.sh` | checks it's there (or copies it from the move folder, with the command it prints) |
 | `lib/main_firebase.dart` | the real entry point; `flutter analyze` skips it, since a fresh clone lacks its import |
 | `lib/main.dart` | the committed stand-in, `lib/sync/firebase_demo.dart`: no sync, or with `--dart-define=TADA_FIREBASE_EMULATOR=127.0.0.1` the emulator's `demo-tada` |
 | `firestore.rules` | only the signed-in user reads or writes `users/{their uid}/**`; nothing else is open |
+
+### The project: tada-olf3w0
+
+T13 made it on 30 November, in Ranjit's personal Google account, on Firebase's free Spark plan (no billing account), with gcloud and Firebase's REST APIs (gcloud access tokens; no `firebase login`):
+
+| What | How it's set |
+| --- | --- |
+| Google Cloud project | `tada-olf3w0` (number 810598189639), Firebase added (`projects:addFirebase`) |
+| Android app | `dev.ranjit.tada`, with the signing certificate's SHA-1 `ce64…eec7` and SHA-256 `b57e…aa2f` (Signing and updates) |
+| web app | "Tada (Mac web app)" |
+| Cloud Firestore | the `(default)` database, Native mode, `nam5` (United States, multi-region); `firestore.rules` released as `cloud.firestore`: a read without sign-in gets 403 |
+| Browser key (auto created by Firebase) | Firebase's APIs only; referrers `http://127.0.0.1:4321/*`, `http://localhost:4321/*` and `https://tada-olf3w0.firebaseapp.com/*`: Google's sign-in popup runs on the project's auth domain with this key, and fails without it. Any other address gets "doesn't take sign-ins from this address" (a check from port 4373 did) |
+| Android key (auto created by Firebase) | Firebase's APIs only; Android apps: `dev.ranjit.tada` with the SHA-1 |
+| Firebase Authentication | not set up yet: the Google provider has to be switched on in the console, the one step with no API (it creates the project's web OAuth client) |
+
+Before the first sign-in, in the Firebase console, signed in to that account:
+
+1. https://console.firebase.google.com/project/tada-olf3w0/authentication, then Get started.
+2. Sign-in method tab: Google, switch Enable on, pick the account's address as the project support email, Save.
+3. Settings tab: Authorized domains, Add domain, `127.0.0.1`, Add (Tada on the Mac runs at http://127.0.0.1:4321; `localhost` is there already).
+
+Then `python3 tool/firebase_options.py --account <that account> tada-olf3w0 --copy-to ~/Downloads/tada-move-to-new-mac` writes the options file again with `googleServerClientId` (the web client Firebase just made, which Android's sign-in needs), `tool/mac.sh` puts sync on the Mac, and `tool/release.sh` takes it to the phone.
 
 ### Emulator and tests
 

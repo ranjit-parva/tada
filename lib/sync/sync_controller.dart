@@ -434,6 +434,11 @@ String describeSyncProblem(Object error) {
       case 'unauthenticated':
         return 'Your account refused access. Sign out and in again.';
     }
+    if (error.code.contains('are-blocked')) {
+      // The web API key is restricted to Tada's address (ARCHITECTURE.md, Sync).
+      return "Tada's Firebase project doesn't take sign-ins from this address. "
+          'Use Tada at http://127.0.0.1:4321.';
+    }
     return 'Something went wrong (${error.code}). Try again in a moment.';
   }
   return 'Something went wrong. Try again in a moment.';

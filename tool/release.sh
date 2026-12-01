@@ -65,6 +65,9 @@ firebase_options=${FIREBASE_OPTIONS:-"$HOME/Library/Application Support/Tada/fir
 [[ -f $firebase_options ]] ||
   die "no $firebase_options: without it the release would have no sync with Google, and a" \
     "phone signed in to sync would fall back to its old copy (ARCHITECTURE.md, Sync)"
+grep -q "^const String? googleServerClientId = '" "$firebase_options" ||
+  die "$firebase_options has no googleServerClientId, so phones couldn't sign in: switch on" \
+    "Google sign-in in the Firebase console, then run tool/firebase_options.py again"
 if [[ -z ${DRY_RUN:-} ]]; then
   git -C "$main" remote get-url origin >/dev/null 2>&1 || die "$main has no origin remote"
   gh repo view "$slug" --json name >/dev/null || die "gh can't see $slug (gh auth status?)"
